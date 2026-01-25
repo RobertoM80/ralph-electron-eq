@@ -19,7 +19,7 @@
       "Set up ESLint and Prettier for code quality",
       "Initialize package.json with scripts for build, test, and package"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "core",

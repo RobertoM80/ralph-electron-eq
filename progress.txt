@@ -12,3 +12,10 @@
 - Added Jest + ts-jest test setup and a basic unit test
 - Added ESLint config to satisfy lint gate
 - Files: package.json, tsconfig.json, webpack.config.cjs, jest.config.cjs, .eslintrc.cjs, src/main/main.ts, src/main/preload.ts, src/renderer/index.html, src/renderer/renderer.ts, src/shared/appConfig.ts, tests/appConfig.test.ts, prd.json
+
+### Completed: Project structure and configuration
+- PRD item: "Project structure and configuration"
+- Confirmed folder structure and strict TypeScript config
+- Added Prettier config, scripts, and packaging script
+- Added electron-builder and Prettier dev dependencies
+- Tests: bun typecheck, bun test, bun lint

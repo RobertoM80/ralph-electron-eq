@@ -10,7 +10,10 @@
     "start": "bun run build && electron .",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "lint": "eslint \"**/*.{ts,tsx}\" --max-warnings 0"
+    "lint": "eslint \"**/*.{ts,tsx}\" --max-warnings 0",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,css,html,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,css,html,json,md}\"",
+    "package": "electron-builder"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
@@ -18,9 +21,11 @@
     "@typescript-eslint/eslint-plugin": "^8.53.1",
     "@typescript-eslint/parser": "^8.53.1",
     "electron": "^40.0.0",
+    "electron-builder": "^26.0.19",
     "eslint": "^9.39.2",
     "html-webpack-plugin": "^5.6.6",
     "jest": "^30.2.0",
+    "prettier": "^3.6.2",
     "ts-jest": "^29.4.6",
     "ts-loader": "^9.5.4",
     "typescript": "^5.9.3",
