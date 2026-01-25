@@ -63,7 +63,7 @@
       "Create frequency response graph visualization",
       "Add volume master control and bypass toggle"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "functionality",

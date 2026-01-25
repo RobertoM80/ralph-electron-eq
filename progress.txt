@@ -37,3 +37,9 @@
 - Built EQ layout with sliders, presets, and responsive styling
 - Added layout helpers and tests: tests/uiLayout.test.ts
 - Tests: npm test, bun typecheck, bun lint
+
+### Completed: UI components and styling
+- PRD item: "UI components and styling"
+- Added dark theme styling, response graph, master volume, and bypass toggle
+- Added slider animation polish and response visualization updates
+- Tests: npm test, bun typecheck, bun test, bun lint

@@ -38,5 +38,8 @@ describe("ui layout helpers", () => {
     expect(html).toContain('id="audio-input"');
     expect(html).toContain('id="start-audio"');
     expect(html).toContain('id="audio-visualizer"');
+    expect(html).toContain('id="freq-response"');
+    expect(html).toContain('id="master-volume"');
+    expect(html).toContain('id="bypass-toggle"');
   });
 });

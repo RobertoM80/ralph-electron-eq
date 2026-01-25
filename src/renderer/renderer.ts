@@ -1,4 +1,4 @@
-import { createEqualizer, DEFAULT_EQ_FREQUENCIES } from "./audio/eq";
+import { createEqualizer, DEFAULT_EQ_FREQUENCIES, setBandGain, type EqGraph } from "./audio/eq";
 import {
   createAnalyser,
   ensureAudioPermissions,
@@ -23,6 +23,139 @@ if (root) {
   const outputText = document.getElementById("audio-output");
   const inputSelect = document.getElementById("audio-input") as HTMLSelectElement | null;
   const canvas = document.getElementById("audio-visualizer") as HTMLCanvasElement | null;
+  const responseCanvas = document.getElementById("freq-response") as HTMLCanvasElement | null;
+  const eqSliders = Array.from(document.querySelectorAll<HTMLInputElement>(".eq-band__slider"));
+  const eqValueLabels = Array.from(document.querySelectorAll<HTMLElement>(".eq-band__value"));
+  const masterSlider = document.getElementById("master-volume") as HTMLInputElement | null;
+  const masterValue = document.getElementById("master-value");
+  const bypassToggle = document.getElementById("bypass-toggle") as HTMLInputElement | null;
+  const bypassStatus = document.getElementById("bypass-status");
+
+  let activeEq: EqGraph | null = null;
+  let masterGain: GainNode | null = null;
+  let isBypassed = false;
+
+  const formatDb = (value: number) => `${value > 0 ? "+" : ""}${value} dB`;
+
+  const setSliderFill = (slider: HTMLInputElement, value: number) => {
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) {
+      return;
+    }
+    const percent = ((value - min) / (max - min)) * 100;
+    slider.style.setProperty("--value", `${Math.min(100, Math.max(0, percent))}%`);
+  };
+
+  const dbToGain = (db: number) => Math.pow(10, db / 20);
+
+  const updateMaster = () => {
+    if (!masterSlider) {
+      return;
+    }
+    const value = Number(masterSlider.value);
+    setSliderFill(masterSlider, value);
+    if (masterValue) {
+      masterValue.textContent = formatDb(value);
+    }
+    if (masterGain) {
+      masterGain.gain.value = dbToGain(value);
+    }
+  };
+
+  const updateEqValues = () => {
+    eqSliders.forEach((slider, index) => {
+      const value = Number(slider.value);
+      setSliderFill(slider, value);
+      const label = eqValueLabels[index];
+      if (label) {
+        label.textContent = formatDb(value);
+      }
+      if (activeEq && !isBypassed) {
+        setBandGain(activeEq, index, value);
+      }
+    });
+  };
+
+  const drawResponse = (gains: number[]) => {
+    if (!responseCanvas) {
+      return;
+    }
+    const context = responseCanvas.getContext("2d");
+    if (!context) {
+      return;
+    }
+
+    const width = responseCanvas.width;
+    const height = responseCanvas.height;
+    const padding = 14;
+    const minDb = -12;
+    const maxDb = 12;
+    const minLog = Math.log10(DEFAULT_EQ_FREQUENCIES[0]);
+    const maxLog = Math.log10(DEFAULT_EQ_FREQUENCIES[DEFAULT_EQ_FREQUENCIES.length - 1]);
+
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = "#0b121a";
+    context.fillRect(0, 0, width, height);
+
+    context.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    context.lineWidth = 1;
+    const gridLines = 4;
+    for (let i = 0; i <= gridLines; i += 1) {
+      const y = padding + (i / gridLines) * (height - padding * 2);
+      context.beginPath();
+      context.moveTo(padding, y);
+      context.lineTo(width - padding, y);
+      context.stroke();
+    }
+
+    const zeroY = padding + ((maxDb - 0) / (maxDb - minDb)) * (height - padding * 2);
+    context.strokeStyle = "rgba(255, 138, 61, 0.35)";
+    context.beginPath();
+    context.moveTo(padding, zeroY);
+    context.lineTo(width - padding, zeroY);
+    context.stroke();
+
+    const points = DEFAULT_EQ_FREQUENCIES.map((frequency, index) => {
+      const logPosition = (Math.log10(frequency) - minLog) / (maxLog - minLog);
+      const x = padding + logPosition * (width - padding * 2);
+      const gain = gains[index] ?? 0;
+      const clampedGain = Math.min(maxDb, Math.max(minDb, gain));
+      const y = padding + ((maxDb - clampedGain) / (maxDb - minDb)) * (height - padding * 2);
+      return { x, y };
+    });
+
+    context.strokeStyle = "#2dd4bf";
+    context.lineWidth = 2;
+    context.beginPath();
+    points.forEach((point, index) => {
+      if (index === 0) {
+        context.moveTo(point.x, point.y);
+        return;
+      }
+      const previous = points[index - 1];
+      const midpointX = (previous.x + point.x) / 2;
+      const midpointY = (previous.y + point.y) / 2;
+      context.quadraticCurveTo(previous.x, previous.y, midpointX, midpointY);
+    });
+    const lastPoint = points[points.length - 1];
+    if (lastPoint) {
+      context.lineTo(lastPoint.x, lastPoint.y);
+    }
+    context.stroke();
+
+    context.fillStyle = "#ff8a3d";
+    points.forEach((point) => {
+      context.beginPath();
+      context.arc(point.x, point.y, 3, 0, Math.PI * 2);
+      context.fill();
+    });
+  };
+
+  const updateResponseGraph = () => {
+    const gains = eqSliders.map((slider) => (isBypassed ? 0 : Number(slider.value)));
+    drawResponse(gains);
+  };
 
   const drawWaveform = (analyser: AnalyserNode, canvasElement: HTMLCanvasElement) => {
     const context = canvasElement.getContext("2d");
@@ -91,7 +224,41 @@ if (root) {
     void populateInputs();
   });
 
+  eqSliders.forEach((slider) => {
+    slider.addEventListener("input", () => {
+      updateEqValues();
+      updateResponseGraph();
+    });
+  });
+
+  masterSlider?.addEventListener("input", () => {
+    updateMaster();
+  });
+
+  bypassToggle?.addEventListener("change", () => {
+    isBypassed = Boolean(bypassToggle.checked);
+    if (bypassStatus) {
+      bypassStatus.textContent = isBypassed ? "EQ Bypassed" : "EQ Active";
+      bypassStatus.classList.toggle("status-pill--muted", !isBypassed);
+    }
+    eqSliders.forEach((slider) => {
+      slider.disabled = isBypassed;
+    });
+    if (activeEq) {
+      const eq = activeEq;
+      if (isBypassed) {
+        eq.bands.forEach((_, index) => setBandGain(eq, index, 0));
+      } else {
+        updateEqValues();
+      }
+    }
+    updateResponseGraph();
+  });
+
   void populateInputs();
+  updateEqValues();
+  updateMaster();
+  updateResponseGraph();
 
   startButton?.addEventListener("click", () => {
     const AudioContextConstructor =
@@ -124,9 +291,19 @@ if (root) {
         });
         const eqInput = eqGraph.input as unknown as AudioNode;
         const eqOutput = eqGraph.output as unknown as AudioNode;
+        activeEq = eqGraph;
+        eqSliders.forEach((slider, index) => {
+          if (!isBypassed) {
+            setBandGain(eqGraph, index, Number(slider.value));
+          }
+        });
         source.connect(eqInput);
         const analyser = createAnalyser(context);
-        eqOutput.connect(analyser);
+        const master = context.createGain();
+        master.gain.value = dbToGain(Number(masterSlider?.value ?? 0));
+        masterGain = master;
+        eqOutput.connect(master);
+        master.connect(analyser);
         routeToOutput(analyser, context);
 
         if (canvas) {

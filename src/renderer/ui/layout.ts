@@ -14,7 +14,7 @@ export function renderEqSliders(frequencies: number[]): string {
     .map((frequency, index) => {
       const label = formatFrequencyLabel(frequency);
       return `
-        <div class="eq-band">
+        <div class="eq-band" style="--band-index: ${index};">
           <span class="eq-band__label">${label}</span>
           <div class="eq-band__track">
             <input
@@ -48,15 +48,16 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
   return `
     <style>
       :root {
-        color-scheme: light;
-        --ink: #182232;
-        --muted: #5b6777;
-        --panel: #fbf7f1;
-        --panel-strong: #f1ece3;
-        --accent: #c55a2d;
-        --accent-2: #1d6e76;
-        --line: #d7d0c6;
-        --shadow: 0 18px 40px rgba(24, 34, 50, 0.12);
+        color-scheme: dark;
+        --ink: #e6edf6;
+        --muted: #9aa4b4;
+        --panel: #131a23;
+        --panel-strong: #1a2431;
+        --accent: #ff8a3d;
+        --accent-2: #2dd4bf;
+        --line: rgba(255, 255, 255, 0.08);
+        --track: #243241;
+        --shadow: 0 24px 50px rgba(6, 10, 16, 0.6);
       }
 
       * {
@@ -68,9 +69,10 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         font-family: "Avenir Next", "Futura", "Trebuchet MS", sans-serif;
         color: var(--ink);
         background:
-          radial-gradient(circle at top left, rgba(197, 90, 45, 0.12), transparent 60%),
-          radial-gradient(circle at 80% 20%, rgba(29, 110, 118, 0.18), transparent 55%),
-          linear-gradient(145deg, #f6f2ec 0%, #f1f4f6 100%);
+          radial-gradient(circle at top left, rgba(255, 138, 61, 0.18), transparent 55%),
+          radial-gradient(circle at 75% 15%, rgba(45, 212, 191, 0.14), transparent 50%),
+          radial-gradient(circle at 20% 80%, rgba(59, 130, 246, 0.12), transparent 45%),
+          linear-gradient(160deg, #0a0f16 0%, #101925 55%, #0d121b 100%);
       }
 
       #app {
@@ -130,7 +132,7 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         border-radius: 18px;
         padding: 24px;
         box-shadow: var(--shadow);
-        border: 1px solid rgba(215, 208, 198, 0.6);
+        border: 1px solid var(--line);
       }
 
       .panel__title {
@@ -162,6 +164,9 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         background: var(--panel-strong);
         border: 1px solid var(--line);
         min-height: 260px;
+        position: relative;
+        animation: rise 0.6s ease both;
+        animation-delay: calc(var(--band-index) * 40ms);
       }
 
       .eq-band__label {
@@ -182,9 +187,18 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         width: 140px;
         height: 10px;
         appearance: none;
-        background: linear-gradient(90deg, rgba(197, 90, 45, 0.6), rgba(29, 110, 118, 0.7));
+        background:
+          linear-gradient(
+            90deg,
+            rgba(255, 138, 61, 0.95) 0%,
+            rgba(45, 212, 191, 0.9) var(--value, 50%),
+            var(--track) var(--value, 50%),
+            var(--track) 100%
+          );
         border-radius: 999px;
         transform: rotate(-90deg);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        transition: background 0.25s ease, box-shadow 0.25s ease;
       }
 
       .eq-band__slider::-webkit-slider-thumb {
@@ -192,18 +206,32 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         width: 18px;
         height: 18px;
         border-radius: 50%;
-        background: #ffffff;
+        background: #f8fafc;
         border: 2px solid var(--accent);
-        box-shadow: 0 4px 10px rgba(24, 34, 50, 0.18);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
       }
 
       .eq-band__slider::-moz-range-thumb {
         width: 18px;
         height: 18px;
         border-radius: 50%;
-        background: #ffffff;
+        background: #f8fafc;
         border: 2px solid var(--accent);
-        box-shadow: 0 4px 10px rgba(24, 34, 50, 0.18);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .eq-band__slider:active::-webkit-slider-thumb,
+      .eq-band__slider:focus-visible::-webkit-slider-thumb {
+        transform: scale(1.08);
+        box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
+      }
+
+      .eq-band__slider:active::-moz-range-thumb,
+      .eq-band__slider:focus-visible::-moz-range-thumb {
+        transform: scale(1.08);
+        box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
       }
 
       .eq-band__value {
@@ -220,7 +248,7 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
 
       .preset-button {
         border: 1px solid var(--line);
-        background: #ffffff;
+        background: rgba(255, 255, 255, 0.04);
         color: var(--ink);
         padding: 8px 14px;
         border-radius: 999px;
@@ -231,7 +259,7 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
 
       .preset-button:hover {
         transform: translateY(-1px);
-        box-shadow: 0 8px 16px rgba(24, 34, 50, 0.12);
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
       }
 
       .io-grid {
@@ -280,8 +308,13 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
       .status-pill {
         padding: 6px 12px;
         border-radius: 999px;
-        background: rgba(29, 110, 118, 0.1);
+        background: rgba(45, 212, 191, 0.15);
         color: var(--accent-2);
+      }
+
+      .status-pill--muted {
+        background: rgba(148, 163, 184, 0.14);
+        color: var(--muted);
       }
 
       .visualizer {
@@ -296,6 +329,175 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         width: 100%;
         height: 180px;
         display: block;
+      }
+
+      .response-card {
+        margin-bottom: 20px;
+        padding: 18px;
+        border-radius: 16px;
+        background: rgba(15, 23, 32, 0.6);
+        border: 1px solid var(--line);
+      }
+
+      .response-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .response-title {
+        margin: 0;
+        font-size: 15px;
+        letter-spacing: 0.4px;
+      }
+
+      .response-graph {
+        background: #0b121a;
+        border-radius: 14px;
+        padding: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
+      .response-graph canvas {
+        width: 100%;
+        height: 160px;
+        display: block;
+      }
+
+      .master-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 14px;
+        align-items: center;
+        margin-top: 16px;
+      }
+
+      .master-control {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .master-slider {
+        width: 100%;
+        height: 8px;
+        appearance: none;
+        background:
+          linear-gradient(
+            90deg,
+            rgba(255, 138, 61, 0.9) 0%,
+            rgba(45, 212, 191, 0.9) var(--value, 50%),
+            var(--track) var(--value, 50%),
+            var(--track) 100%
+          );
+        border-radius: 999px;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        transition: background 0.25s ease;
+      }
+
+      .master-slider::-webkit-slider-thumb {
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #f8fafc;
+        border: 2px solid var(--accent-2);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .master-slider::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #f8fafc;
+        border: 2px solid var(--accent-2);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .master-slider:focus-visible::-webkit-slider-thumb,
+      .master-slider:active::-webkit-slider-thumb {
+        transform: scale(1.08);
+      }
+
+      .master-slider:focus-visible::-moz-range-thumb,
+      .master-slider:active::-moz-range-thumb {
+        transform: scale(1.08);
+      }
+
+      .master-value {
+        font-size: 13px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        color: var(--muted);
+        cursor: pointer;
+        position: relative;
+      }
+
+      .toggle input {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px;
+      }
+
+      .toggle__track {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        border-radius: 999px;
+        background: var(--track);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        transition: background 0.2s ease;
+      }
+
+      .toggle__track::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #f8fafc;
+        transition: transform 0.2s ease;
+      }
+
+      .toggle input:checked + .toggle__track {
+        background: rgba(45, 212, 191, 0.35);
+      }
+
+      .toggle input:checked + .toggle__track::after {
+        transform: translateX(18px);
+      }
+
+      .eq-band__slider:disabled,
+      .master-slider:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
       }
 
       @media (max-width: 960px) {
@@ -327,6 +529,36 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
           <section class="panel">
             <h2 class="panel__title">Equalizer Bands</h2>
             <p class="panel__subtitle">Dial in sculpted boosts and cuts across the spectrum.</p>
+            <div class="response-card">
+              <div class="response-header">
+                <h3 class="response-title">Frequency Response</h3>
+                <span id="bypass-status" class="status-pill status-pill--muted">EQ Active</span>
+              </div>
+              <div class="response-graph">
+                <canvas id="freq-response" width="760" height="160"></canvas>
+              </div>
+              <div class="master-row">
+                <label class="master-control">
+                  Master volume
+                  <input
+                    id="master-volume"
+                    class="master-slider"
+                    type="range"
+                    min="-24"
+                    max="6"
+                    step="1"
+                    value="0"
+                    aria-label="Master volume"
+                  />
+                </label>
+                <label class="toggle">
+                  <input id="bypass-toggle" type="checkbox" />
+                  <span class="toggle__track" aria-hidden="true"></span>
+                  <span class="toggle__label">Bypass EQ</span>
+                </label>
+                <span id="master-value" class="master-value">0 dB</span>
+              </div>
+            </div>
             <div class="eq-grid">${sliders}</div>
             <div class="preset-row" aria-label="Preset buttons">${presets}</div>
           </section>
