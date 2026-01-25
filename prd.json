@@ -30,7 +30,7 @@
       "Implement frequency bands (e.g., 32Hz, 64Hz, 125Hz, 250Hz, 500Hz, 1kHz, 2kHz, 4kHz, 8kHz, 16kHz)",
       "Add gain controls for each band"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "core",

@@ -19,3 +19,9 @@
 - Added Prettier config, scripts, and packaging script
 - Added electron-builder and Prettier dev dependencies
 - Tests: bun typecheck, bun test, bun lint
+
+### Completed: Audio processing setup
+- PRD item: "Audio processing setup"
+- Added Web Audio EQ graph creation with default bands and gain controls
+- Added renderer bootstrapping to initialize audio engine on user action
+- Tests: tests/audioEq.test.ts
