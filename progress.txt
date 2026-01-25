@@ -25,3 +25,9 @@
 - Added Web Audio EQ graph creation with default bands and gain controls
 - Added renderer bootstrapping to initialize audio engine on user action
 - Tests: tests/audioEq.test.ts
+
+### Completed: Audio input/output handling
+- PRD item: "Audio input/output handling"
+- Added audio input selection, permission handling, and output routing
+- Added waveform visualizer wired to analyser node
+- Tests: tests/audioIo.test.ts

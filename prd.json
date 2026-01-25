@@ -41,7 +41,7 @@
       "Handle permissions for audio access",
       "Create audio visualization (waveform or spectrum)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",
