@@ -85,7 +85,7 @@
       "Add low-cut/high-cut filters",
       "Include audio metering (input/output levels)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "testing",

@@ -1,4 +1,10 @@
-import { createEqualizer, setBandGain } from "../src/renderer/audio/eq";
+import {
+  createEqualizer,
+  setAllBandQ,
+  setBandGain,
+  setHighCut,
+  setLowCut
+} from "../src/renderer/audio/eq";
 
 class MockAudioParam {
   value = 0;
@@ -22,12 +28,16 @@ class MockBiquadFilterNode extends MockNode {
 }
 
 class MockAudioContext {
+  filters: MockBiquadFilterNode[] = [];
+
   createGain(): MockGainNode {
     return new MockGainNode();
   }
 
   createBiquadFilter(): MockBiquadFilterNode {
-    return new MockBiquadFilterNode();
+    const filter = new MockBiquadFilterNode();
+    this.filters.push(filter);
+    return filter;
   }
 }
 
@@ -37,23 +47,35 @@ describe("createEqualizer", () => {
     const graph = createEqualizer(context, {
       frequencies: [100, 200, 400],
       q: 0.8,
-      initialGain: 0
+      initialGain: 0,
+      lowCutEnabled: true,
+      lowCutFrequency: 60,
+      highCutEnabled: true,
+      highCutFrequency: 12000
     });
 
     expect(graph.bands).toHaveLength(3);
     const input = graph.input as MockGainNode;
     const bands = graph.bands as MockBiquadFilterNode[];
     const output = graph.output as MockGainNode;
+    const lowCut = graph.lowCut as MockBiquadFilterNode;
+    const highCut = graph.highCut as MockBiquadFilterNode;
 
-    expect(input.connections[0]).toBe(bands[0]);
+    expect(input.connections[0]).toBe(lowCut);
+    expect(lowCut.connections[0]).toBe(bands[0]);
     expect(bands[0].connections[0]).toBe(bands[1]);
     expect(bands[1].connections[0]).toBe(bands[2]);
-    expect(bands[2].connections[0]).toBe(output);
+    expect(bands[2].connections[0]).toBe(highCut);
+    expect(highCut.connections[0]).toBe(output);
 
     expect(graph.bands[0].frequency.value).toBe(100);
     expect(graph.bands[1].frequency.value).toBe(200);
     expect(graph.bands[2].frequency.value).toBe(400);
     expect(graph.bands[0].Q.value).toBe(0.8);
+    expect(lowCut.type).toBe("highpass");
+    expect(lowCut.frequency.value).toBe(60);
+    expect(highCut.type).toBe("lowpass");
+    expect(highCut.frequency.value).toBe(12000);
   });
 });
 
@@ -71,5 +93,36 @@ describe("setBandGain", () => {
     const graph = createEqualizer(context, { frequencies: [500] });
 
     expect(() => setBandGain(graph, 2, 4)).toThrow(RangeError);
+  });
+});
+
+describe("advanced EQ controls", () => {
+  it("updates Q for all bands", () => {
+    const context = new MockAudioContext();
+    const graph = createEqualizer(context, { frequencies: [250, 500] });
+
+    setAllBandQ(graph, 2.4);
+    expect(graph.bands[0].Q.value).toBe(2.4);
+    expect(graph.bands[1].Q.value).toBe(2.4);
+  });
+
+  it("toggles low-cut and high-cut filters", () => {
+    const context = new MockAudioContext();
+    const graph = createEqualizer(context, { frequencies: [250] });
+
+    setLowCut(graph, 90, true);
+    setHighCut(graph, 14000, true);
+
+    const lowCut = graph.lowCut as MockBiquadFilterNode;
+    const highCut = graph.highCut as MockBiquadFilterNode;
+    expect(lowCut.type).toBe("highpass");
+    expect(lowCut.frequency.value).toBe(90);
+    expect(highCut.type).toBe("lowpass");
+    expect(highCut.frequency.value).toBe(14000);
+
+    setLowCut(graph, 90, false);
+    setHighCut(graph, 14000, false);
+    expect(lowCut.type).toBe("allpass");
+    expect(highCut.type).toBe("allpass");
   });
 });

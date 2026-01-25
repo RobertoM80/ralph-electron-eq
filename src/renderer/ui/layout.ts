@@ -392,6 +392,113 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         border: 1px solid var(--line);
       }
 
+      .advanced-card {
+        margin-bottom: 20px;
+        padding: 18px;
+        border-radius: 16px;
+        background: rgba(19, 26, 35, 0.7);
+        border: 1px solid var(--line);
+      }
+
+      .advanced-title {
+        margin: 0 0 12px;
+        font-size: 15px;
+        letter-spacing: 0.4px;
+      }
+
+      .advanced-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 14px;
+      }
+
+      .advanced-control {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .advanced-control input[type="range"] {
+        width: 100%;
+        height: 6px;
+        appearance: none;
+        background: linear-gradient(90deg, rgba(255, 138, 61, 0.8), rgba(45, 212, 191, 0.8));
+        border-radius: 999px;
+      }
+
+      .advanced-value {
+        font-size: 12px;
+        color: var(--ink);
+      }
+
+      .filter-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--line);
+      }
+
+      .filter-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .filter-title {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: var(--muted);
+      }
+
+      .meter-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .meter {
+        padding: 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: rgba(15, 23, 32, 0.7);
+      }
+
+      .meter-label {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      .meter-track {
+        position: relative;
+        height: 8px;
+        border-radius: 999px;
+        background: #1f2a38;
+        overflow: hidden;
+      }
+
+      .meter-fill {
+        position: absolute;
+        inset: 0;
+        width: 0%;
+        background: linear-gradient(90deg, #22c55e, #f59e0b, #ef4444);
+        transition: width 0.1s ease;
+      }
+
+      .meter-value {
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--ink);
+      }
+
       .response-header {
         display: flex;
         align-items: center;
@@ -616,6 +723,69 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
                 <span id="master-value" class="master-value">0 dB</span>
               </div>
             </div>
+            <div class="advanced-card">
+              <h3 class="advanced-title">Advanced Controls</h3>
+              <div class="advanced-grid">
+                <label class="advanced-control">
+                  Parametric Q
+                  <input
+                    id="q-factor"
+                    type="range"
+                    min="0.3"
+                    max="5"
+                    step="0.1"
+                    value="1"
+                  />
+                  <span id="q-value" class="advanced-value">1.0</span>
+                </label>
+                <div class="filter-row">
+                  <div class="filter-header">
+                    <span class="filter-title">Low-cut</span>
+                    <label class="toggle">
+                      <input id="low-cut-toggle" type="checkbox" />
+                      <span class="toggle__track" aria-hidden="true"></span>
+                      <span class="toggle__label">Enable</span>
+                    </label>
+                  </div>
+                  <input
+                    id="low-cut-frequency"
+                    type="range"
+                    min="20"
+                    max="200"
+                    step="5"
+                    value="80"
+                  />
+                  <span id="low-cut-value" class="advanced-value">80 Hz</span>
+                </div>
+                <div class="filter-row">
+                  <div class="filter-header">
+                    <span class="filter-title">High-cut</span>
+                    <label class="toggle">
+                      <input id="high-cut-toggle" type="checkbox" />
+                      <span class="toggle__track" aria-hidden="true"></span>
+                      <span class="toggle__label">Enable</span>
+                    </label>
+                  </div>
+                  <input
+                    id="high-cut-frequency"
+                    type="range"
+                    min="2000"
+                    max="20000"
+                    step="250"
+                    value="16000"
+                  />
+                  <span id="high-cut-value" class="advanced-value">16 kHz</span>
+                </div>
+                <div class="advanced-control">
+                  <span>Stereo / Mono</span>
+                  <label class="toggle">
+                    <input id="mono-toggle" type="checkbox" />
+                    <span class="toggle__track" aria-hidden="true"></span>
+                    <span class="toggle__label">Mono</span>
+                  </label>
+                </div>
+              </div>
+            </div>
             <div class="eq-grid">${sliders}</div>
             <div class="preset-manager" aria-label="Preset manager">
               <label>
@@ -646,6 +816,22 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
             <div class="status-row">
               <span id="audio-status" class="status-pill">Audio engine idle.</span>
               <span id="audio-output" style="color: var(--muted);">Output: Default system device</span>
+            </div>
+            <div class="meter-grid">
+              <div class="meter">
+                <div class="meter-label">Input meter</div>
+                <div class="meter-track">
+                  <div id="input-meter" class="meter-fill"></div>
+                </div>
+                <div id="input-meter-value" class="meter-value">-inf dB</div>
+              </div>
+              <div class="meter">
+                <div class="meter-label">Output meter</div>
+                <div class="meter-track">
+                  <div id="output-meter" class="meter-fill"></div>
+                </div>
+                <div id="output-meter-value" class="meter-value">-inf dB</div>
+              </div>
             </div>
             <div class="visualizer">
               <canvas id="audio-visualizer" width="840" height="180"></canvas>

@@ -1,8 +1,10 @@
 import {
   createAnalyser,
+  createStereoMonoRouter,
   ensureAudioPermissions,
   listAudioInputs,
   requestAudioInputStream,
+  sampleMeter,
   sampleWaveform
 } from "../src/renderer/audio/io";
 
@@ -68,5 +70,62 @@ describe("audio io helpers", () => {
     expect(buffer).toHaveLength(8);
     expect(buffer[0]).toBe(128);
     expect(buffer[7]).toBe(135);
+  });
+
+  it("samples RMS and peak meter data", () => {
+    const analyserNode = {
+      fftSize: 4,
+      getFloatTimeDomainData: (array: Float32Array) => {
+        array.set([0.5, -0.5, 0.25, -0.25]);
+      }
+    } as AnalyserNode;
+
+    const reading = sampleMeter(analyserNode);
+    expect(reading.peak).toBeCloseTo(0.5, 5);
+    expect(reading.rms).toBeCloseTo(0.395, 3);
+  });
+
+  it("toggles stereo and mono routing", () => {
+    class MockNode {
+      connections: Array<{ destination: MockNode; output?: number; input?: number }> = [];
+
+      connect(destination: MockNode, output?: number, input?: number): void {
+        this.connections.push({ destination, output, input });
+      }
+    }
+
+    class MockGainNode extends MockNode {
+      gain = { value: 0 };
+    }
+
+    class MockContext {
+      gains: MockGainNode[] = [];
+
+      createGain(): MockGainNode {
+        const node = new MockGainNode();
+        this.gains.push(node);
+        return node;
+      }
+
+      createChannelSplitter(_outputs: number): MockNode {
+        void _outputs;
+        return new MockNode();
+      }
+
+      createChannelMerger(_inputs: number): MockNode {
+        void _inputs;
+        return new MockNode();
+      }
+    }
+
+    const context = new MockContext();
+    const router = createStereoMonoRouter(context);
+
+    expect(context.gains[2]?.gain.value).toBe(1);
+    expect(context.gains[3]?.gain.value).toBe(0);
+
+    router.setMono(true);
+    expect(context.gains[2]?.gain.value).toBe(0);
+    expect(context.gains[3]?.gain.value).toBe(1);
   });
 });

@@ -49,3 +49,9 @@
 - Added preset manager with save/load/reset and persisted EQ settings via electron-store IPC
 - Added default preset logic and helper tests
 - Tests: npm test, bun typecheck, bun test, bun lint
+
+### Completed: Advanced features
+- PRD item: "Advanced features"
+- Added parametric Q control, stereo/mono routing, and low/high-cut filters
+- Added input/output level meters in the UI
+- Tests: npm test, bun typecheck, bun test, bun lint

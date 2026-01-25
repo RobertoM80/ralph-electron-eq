@@ -1,4 +1,12 @@
-import { createEqualizer, DEFAULT_EQ_FREQUENCIES, setBandGain, type EqGraph } from "./audio/eq";
+import {
+  createEqualizer,
+  DEFAULT_EQ_FREQUENCIES,
+  setAllBandQ,
+  setBandGain,
+  setHighCut,
+  setLowCut,
+  type EqGraph
+} from "./audio/eq";
 import {
   createPresetMap,
   DEFAULT_PRESETS,
@@ -7,10 +15,12 @@ import {
 } from "./audio/presets";
 import {
   createAnalyser,
+  createStereoMonoRouter,
   ensureAudioPermissions,
   listAudioInputs,
   requestAudioInputStream,
   routeToOutput,
+  sampleMeter,
   sampleWaveform
 } from "./audio/io";
 import { DEFAULT_PRESET_LABELS, renderAppLayout } from "./ui/layout";
@@ -43,12 +53,34 @@ if (root) {
   const presetSelect = document.getElementById("preset-select") as HTMLSelectElement | null;
   const loadPresetButton = document.getElementById("load-preset") as HTMLButtonElement | null;
   const resetFlatButton = document.getElementById("reset-flat") as HTMLButtonElement | null;
+  const qSlider = document.getElementById("q-factor") as HTMLInputElement | null;
+  const qValueLabel = document.getElementById("q-value");
+  const lowCutToggle = document.getElementById("low-cut-toggle") as HTMLInputElement | null;
+  const lowCutSlider = document.getElementById("low-cut-frequency") as HTMLInputElement | null;
+  const lowCutValue = document.getElementById("low-cut-value");
+  const highCutToggle = document.getElementById("high-cut-toggle") as HTMLInputElement | null;
+  const highCutSlider = document.getElementById("high-cut-frequency") as HTMLInputElement | null;
+  const highCutValue = document.getElementById("high-cut-value");
+  const monoToggle = document.getElementById("mono-toggle") as HTMLInputElement | null;
+  const inputMeter = document.getElementById("input-meter") as HTMLDivElement | null;
+  const outputMeter = document.getElementById("output-meter") as HTMLDivElement | null;
+  const inputMeterValue = document.getElementById("input-meter-value");
+  const outputMeterValue = document.getElementById("output-meter-value");
 
   let activeEq: EqGraph | null = null;
   let masterGain: GainNode | null = null;
+  let stereoRouter: ReturnType<typeof createStereoMonoRouter> | null = null;
+  let inputAnalyser: AnalyserNode | null = null;
+  let outputAnalyser: AnalyserNode | null = null;
   let isBypassed = false;
   let customPresets: Record<string, number[]> = {};
   let selectedPreset: string | null = null;
+  let qValue = Number(qSlider?.value ?? 1);
+  let lowCutEnabled = Boolean(lowCutToggle?.checked ?? false);
+  let highCutEnabled = Boolean(highCutToggle?.checked ?? false);
+  let lowCutHz = Number(lowCutSlider?.value ?? 80);
+  let highCutHz = Number(highCutSlider?.value ?? 16000);
+  let stereoMode: "stereo" | "mono" = monoToggle?.checked ? "mono" : "stereo";
 
   type RalphApi = {
     version: string;
@@ -73,6 +105,13 @@ if (root) {
   };
 
   const dbToGain = (db: number) => Math.pow(10, db / 20);
+  const dbFromLinear = (value: number) => {
+    if (value <= 0.000001) {
+      return "-inf dB";
+    }
+    const db = 20 * Math.log10(value);
+    return `${db.toFixed(1)} dB`;
+  };
 
   const bandCount = eqSliders.length;
   const defaultPresetMap = createPresetMap(DEFAULT_PRESETS, bandCount);
@@ -85,6 +124,12 @@ if (root) {
       ),
       masterDb: Number(masterSlider?.value ?? 0),
       bypassed: isBypassed,
+      qValue,
+      lowCutEnabled,
+      lowCutHz,
+      highCutEnabled,
+      highCutHz,
+      stereoMode,
       selectedPreset,
       customPresets
     };
@@ -147,6 +192,79 @@ if (root) {
       }
     });
     void saveSettings();
+  };
+
+  const updateQValue = () => {
+    if (!qSlider) {
+      return;
+    }
+    qValue = Number(qSlider.value);
+    if (qValueLabel) {
+      qValueLabel.textContent = qValue.toFixed(1);
+    }
+    if (activeEq) {
+      setAllBandQ(activeEq, qValue);
+    }
+    void saveSettings();
+  };
+
+  const updateLowCut = () => {
+    if (!lowCutSlider || !lowCutToggle) {
+      return;
+    }
+    lowCutHz = Number(lowCutSlider.value);
+    lowCutEnabled = Boolean(lowCutToggle.checked);
+    if (lowCutValue) {
+      lowCutValue.textContent = `${lowCutHz} Hz`;
+    }
+    if (activeEq) {
+      setLowCut(activeEq, lowCutHz, lowCutEnabled);
+    }
+    void saveSettings();
+  };
+
+  const updateHighCut = () => {
+    if (!highCutSlider || !highCutToggle) {
+      return;
+    }
+    highCutHz = Number(highCutSlider.value);
+    highCutEnabled = Boolean(highCutToggle.checked);
+    if (highCutValue) {
+      const label = highCutHz >= 1000 ? `${(highCutHz / 1000).toFixed(1)} kHz` : `${highCutHz} Hz`;
+      highCutValue.textContent = label;
+    }
+    if (activeEq) {
+      setHighCut(activeEq, highCutHz, highCutEnabled);
+    }
+    void saveSettings();
+  };
+
+  const updateStereoMode = () => {
+    stereoMode = monoToggle?.checked ? "mono" : "stereo";
+    if (stereoRouter) {
+      stereoRouter.setMono(stereoMode === "mono");
+    }
+    void saveSettings();
+  };
+
+  const startMeterLoop = () => {
+    if (!inputAnalyser || !outputAnalyser) {
+      return;
+    }
+    const render = () => {
+      if (inputAnalyser && inputMeter && inputMeterValue) {
+        const reading = sampleMeter(inputAnalyser);
+        inputMeter.style.width = `${Math.min(100, reading.rms * 140)}%`;
+        inputMeterValue.textContent = dbFromLinear(reading.peak);
+      }
+      if (outputAnalyser && outputMeter && outputMeterValue) {
+        const reading = sampleMeter(outputAnalyser);
+        outputMeter.style.width = `${Math.min(100, reading.rms * 140)}%`;
+        outputMeterValue.textContent = dbFromLinear(reading.peak);
+      }
+      window.requestAnimationFrame(render);
+    };
+    render();
   };
 
   const drawResponse = (gains: number[]) => {
@@ -333,6 +451,13 @@ if (root) {
     void saveSettings();
   });
 
+  qSlider?.addEventListener("input", updateQValue);
+  lowCutSlider?.addEventListener("input", updateLowCut);
+  lowCutToggle?.addEventListener("change", updateLowCut);
+  highCutSlider?.addEventListener("input", updateHighCut);
+  highCutToggle?.addEventListener("change", updateHighCut);
+  monoToggle?.addEventListener("change", updateStereoMode);
+
   bypassToggle?.addEventListener("change", () => {
     isBypassed = Boolean(bypassToggle.checked);
     if (bypassStatus) {
@@ -411,6 +536,12 @@ if (root) {
       customPresets = stored?.customPresets ?? {};
       selectedPreset = stored?.selectedPreset ?? null;
       isBypassed = Boolean(stored?.bypassed ?? false);
+      qValue = stored?.qValue ?? 1;
+      lowCutEnabled = Boolean(stored?.lowCutEnabled ?? false);
+      highCutEnabled = Boolean(stored?.highCutEnabled ?? false);
+      lowCutHz = Number(stored?.lowCutHz ?? 80);
+      highCutHz = Number(stored?.highCutHz ?? 16000);
+      stereoMode = stored?.stereoMode === "mono" ? "mono" : "stereo";
       if (bypassToggle) {
         bypassToggle.checked = isBypassed;
       }
@@ -424,8 +555,41 @@ if (root) {
       if (masterSlider) {
         masterSlider.value = `${Number(stored?.masterDb ?? 0)}`;
       }
+      if (qSlider) {
+        qSlider.value = `${qValue}`;
+      }
+      if (qValueLabel) {
+        qValueLabel.textContent = qValue.toFixed(1);
+      }
+      if (lowCutToggle) {
+        lowCutToggle.checked = lowCutEnabled;
+      }
+      if (lowCutSlider) {
+        lowCutSlider.value = `${lowCutHz}`;
+      }
+      if (lowCutValue) {
+        lowCutValue.textContent = `${lowCutHz} Hz`;
+      }
+      if (highCutToggle) {
+        highCutToggle.checked = highCutEnabled;
+      }
+      if (highCutSlider) {
+        highCutSlider.value = `${highCutHz}`;
+      }
+      if (highCutValue) {
+        const label =
+          highCutHz >= 1000 ? `${(highCutHz / 1000).toFixed(1)} kHz` : `${highCutHz} Hz`;
+        highCutValue.textContent = label;
+      }
+      if (monoToggle) {
+        monoToggle.checked = stereoMode === "mono";
+      }
       updatePresetSelectOptions();
       applyGains(gains);
+      updateQValue();
+      updateLowCut();
+      updateHighCut();
+      updateStereoMode();
     } catch {
       updatePresetSelectOptions();
     }
@@ -435,6 +599,10 @@ if (root) {
   updateEqValues();
   updateMaster();
   updateResponseGraph();
+  updateQValue();
+  updateLowCut();
+  updateHighCut();
+  updateStereoMode();
   void loadPersistedSettings();
 
   startButton?.addEventListener("click", () => {
@@ -463,29 +631,42 @@ if (root) {
         const source = context.createMediaStreamSource(stream);
         const eqGraph = createEqualizer(context, {
           frequencies: DEFAULT_EQ_FREQUENCIES,
-          q: 1,
-          initialGain: 0
+          q: qValue,
+          initialGain: 0,
+          lowCutEnabled,
+          lowCutFrequency: lowCutHz,
+          highCutEnabled,
+          highCutFrequency: highCutHz
         });
         const eqInput = eqGraph.input as unknown as AudioNode;
         const eqOutput = eqGraph.output as unknown as AudioNode;
         activeEq = eqGraph;
+        setAllBandQ(eqGraph, qValue);
         eqSliders.forEach((slider, index) => {
           if (!isBypassed) {
             setBandGain(eqGraph, index, Number(slider.value));
           }
         });
-        source.connect(eqInput);
+        const inputMeterAnalyser = createAnalyser(context);
+        source.connect(inputMeterAnalyser);
+        inputMeterAnalyser.connect(eqInput);
+        inputAnalyser = inputMeterAnalyser;
         const analyser = createAnalyser(context);
         const master = context.createGain();
         master.gain.value = dbToGain(Number(masterSlider?.value ?? 0));
         masterGain = master;
         eqOutput.connect(master);
-        master.connect(analyser);
+        stereoRouter = createStereoMonoRouter(context);
+        stereoRouter.setMono(stereoMode === "mono");
+        master.connect(stereoRouter.input as unknown as AudioNode);
+        stereoRouter.output.connect(analyser);
+        outputAnalyser = analyser;
         routeToOutput(analyser, context);
 
         if (canvas) {
           drawWaveform(analyser, canvas);
         }
+        startMeterLoop();
 
         if (statusText) {
           statusText.textContent = "Audio engine running.";
