@@ -52,7 +52,7 @@
       "Add sliders for each EQ band with labels",
       "Include preset buttons (Flat, Rock, Pop, Jazz, etc.)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",

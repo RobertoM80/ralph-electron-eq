@@ -31,3 +31,9 @@
 - Added audio input selection, permission handling, and output routing
 - Added waveform visualizer wired to analyser node
 - Tests: tests/audioIo.test.ts
+
+### Completed: Main UI layout
+- PRD item: "Main UI layout"
+- Built EQ layout with sliders, presets, and responsive styling
+- Added layout helpers and tests: tests/uiLayout.test.ts
+- Tests: npm test, bun typecheck, bun lint

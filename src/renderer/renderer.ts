@@ -7,40 +7,15 @@ import {
   routeToOutput,
   sampleWaveform
 } from "./audio/io";
+import { DEFAULT_PRESET_LABELS, renderAppLayout } from "./ui/layout";
 
 const root = document.getElementById("app");
 
-const html = `
-  <main style="font-family: 'Avenir Next', 'Futura', 'Trebuchet MS', sans-serif; padding: 28px; max-width: 900px; margin: 0 auto;">
-    <section style="background: linear-gradient(120deg, #f6f4ef 0%, #f1f7ff 100%); border-radius: 16px; padding: 24px; box-shadow: 0 16px 40px rgba(34, 46, 86, 0.08);">
-      <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
-        <div>
-          <h1 style="margin: 0 0 6px; letter-spacing: 0.4px;">Ralph Electron EQ</h1>
-          <p style="margin: 0; color: #3a4b67;">Audio input, routing, and visualization.</p>
-        </div>
-        <span style="font-size: 12px; text-transform: uppercase; letter-spacing: 1.6px; color: #8b5f2a;">Prototype</span>
-      </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 20px;">
-        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #3a4b67;">
-          Input source
-          <select id="audio-input" style="padding: 8px 10px; border-radius: 10px; border: 1px solid #c9d5ea; background: #fff;"></select>
-        </label>
-        <button id="refresh-inputs" style="align-self: end; padding: 10px 14px; border-radius: 10px; border: none; background: #1c2e4a; color: #fff; cursor: pointer;">Refresh Inputs</button>
-        <button id="start-audio" style="align-self: end; padding: 10px 14px; border-radius: 10px; border: none; background: #c87f3a; color: #fff; cursor: pointer;">Start Audio Engine</button>
-      </div>
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px;">
-        <p id="audio-status" style="margin: 0; color: #3a4b67;">Audio engine idle.</p>
-        <p id="audio-output" style="margin: 0; color: #60708b;">Output: Default system device</p>
-      </div>
-      <div style="margin-top: 18px; background: #0f1729; border-radius: 12px; padding: 16px;">
-        <canvas id="audio-visualizer" width="840" height="180" style="width: 100%; height: 180px; display: block;"></canvas>
-      </div>
-    </section>
-  </main>
-`;
-
 if (root) {
-  root.innerHTML = html;
+  root.innerHTML = renderAppLayout({
+    frequencies: DEFAULT_EQ_FREQUENCIES,
+    presets: DEFAULT_PRESET_LABELS
+  });
 
   const startButton = document.getElementById("start-audio") as HTMLButtonElement | null;
   const refreshButton = document.getElementById("refresh-inputs") as HTMLButtonElement | null;
