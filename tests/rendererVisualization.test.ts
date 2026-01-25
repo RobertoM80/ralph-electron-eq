@@ -56,7 +56,7 @@ function dbFromLinear(value: number): string {
   return db > 0 ? `+${formatted}` : formatted;
 }
 
-function drawResponse(gains: number[], canvas: HTMLCanvasElement): void {
+function drawResponse(gains: number[], canvas: HTMLCanvasElement | MockCanvas): void {
   const context = canvas.getContext("2d");
   if (!context) {
     return;
@@ -249,7 +249,7 @@ describe("renderer visualization functions", () => {
 
     it("draws frequency response curve", () => {
       const gains = [0, 3, 6, 3, 0, -3, -6, -3, 0, 3];
-      drawResponse(gains, canvas as unknown as HTMLCanvasElement);
+      drawResponse(gains, canvas);
 
       expect(context.clearRect).toHaveBeenCalledWith(0, 0, canvas.width, canvas.height);
       expect(context.fillRect).toHaveBeenCalledWith(0, 0, canvas.width, canvas.height);
@@ -259,7 +259,7 @@ describe("renderer visualization functions", () => {
 
     it("draws flat response for zero gains", () => {
       const gains = new Array(10).fill(0);
-      drawResponse(gains, canvas as unknown as HTMLCanvasElement);
+      drawResponse(gains, canvas);
 
       expect(context.clearRect).toHaveBeenCalled();
       expect(context.stroke).toHaveBeenCalled();
@@ -267,7 +267,7 @@ describe("renderer visualization functions", () => {
 
     it("handles extreme gain values", () => {
       const gains = [12, 12, -12, -12, 12, 12, -12, -12, 12, 12];
-      drawResponse(gains, canvas as unknown as HTMLCanvasElement);
+      drawResponse(gains, canvas);
 
       expect(context.clearRect).toHaveBeenCalled();
       expect(context.stroke).toHaveBeenCalled();
@@ -276,7 +276,7 @@ describe("renderer visualization functions", () => {
     it("returns early if no context", () => {
       canvas.getContext = jest.fn().mockReturnValue(null);
 
-      expect(() => drawResponse([0, 1, 2], canvas as unknown as HTMLCanvasElement)).not.toThrow();
+      expect(() => drawResponse([0, 1, 2], canvas)).not.toThrow();
       expect(context.clearRect).not.toHaveBeenCalled();
     });
   });
@@ -299,7 +299,7 @@ describe("renderer visualization functions", () => {
     });
 
     it("draws waveform visualization", () => {
-      const cancelFn = drawWaveform(mockAnalyser, canvas as unknown as HTMLCanvasElement);
+      const cancelFn = drawWaveform(mockAnalyser, canvas);
 
       expect(context.clearRect).toHaveBeenCalled();
       expect(context.fillRect).toHaveBeenCalled();
@@ -309,7 +309,7 @@ describe("renderer visualization functions", () => {
     });
 
     it("returns cleanup function", () => {
-      const cancelFn = drawWaveform(mockAnalyser, canvas as unknown as HTMLCanvasElement);
+      const cancelFn = drawWaveform(mockAnalyser, canvas);
       const cancelSpy = jest.spyOn(window, "cancelAnimationFrame");
 
       cancelFn();
@@ -319,7 +319,7 @@ describe("renderer visualization functions", () => {
 
     it("returns early if no context", () => {
       canvas.getContext = jest.fn().mockReturnValue(null);
-      const cancelFn = drawWaveform(mockAnalyser, canvas as unknown as HTMLCanvasElement);
+      const cancelFn = drawWaveform(mockAnalyser, canvas);
 
       expect(typeof cancelFn).toBe("function");
       expect(context.clearRect).not.toHaveBeenCalled();
