@@ -66,3 +66,27 @@ const globalScope = globalThis as unknown as {
 
 globalScope.AudioContext = MockAudioContext as unknown as typeof AudioContext;
 globalScope.webkitAudioContext = MockAudioContext as unknown as typeof AudioContext;
+
+// Mock window.requestAnimationFrame for tests that need it
+Object.defineProperty(globalThis, "requestAnimationFrame", {
+  value: (callback: FrameRequestCallback) => {
+    return setTimeout(callback, 16);
+  },
+  writable: true
+});
+
+Object.defineProperty(globalThis, "cancelAnimationFrame", {
+  value: (id: number) => {
+    clearTimeout(id);
+  },
+  writable: true
+});
+
+// Mock window object for tests that reference window directly
+// Only add if it doesn't already exist (jsdom provides it)
+if (!globalThis.window) {
+  Object.defineProperty(globalThis, "window", {
+    value: globalThis,
+    writable: true
+  });
+}

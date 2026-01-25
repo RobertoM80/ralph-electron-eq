@@ -1,3 +1,6 @@
+/**
+ * @jest-environment jsdom
+ */
 import { screen } from "@testing-library/dom";
 
 import { DEFAULT_EQ_FREQUENCIES } from "../src/renderer/audio/eq";
