@@ -1,5 +1,11 @@
 import { createEqualizer, DEFAULT_EQ_FREQUENCIES, setBandGain, type EqGraph } from "./audio/eq";
 import {
+  createPresetMap,
+  DEFAULT_PRESETS,
+  normalizeGains,
+  resolvePresetGains
+} from "./audio/presets";
+import {
   createAnalyser,
   ensureAudioPermissions,
   listAudioInputs,
@@ -8,6 +14,7 @@ import {
   sampleWaveform
 } from "./audio/io";
 import { DEFAULT_PRESET_LABELS, renderAppLayout } from "./ui/layout";
+import type { EqSettings } from "../shared/eqSettings";
 
 const root = document.getElementById("app");
 
@@ -30,10 +37,28 @@ if (root) {
   const masterValue = document.getElementById("master-value");
   const bypassToggle = document.getElementById("bypass-toggle") as HTMLInputElement | null;
   const bypassStatus = document.getElementById("bypass-status");
+  const presetButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".preset-button"));
+  const presetNameInput = document.getElementById("preset-name") as HTMLInputElement | null;
+  const savePresetButton = document.getElementById("save-preset") as HTMLButtonElement | null;
+  const presetSelect = document.getElementById("preset-select") as HTMLSelectElement | null;
+  const loadPresetButton = document.getElementById("load-preset") as HTMLButtonElement | null;
+  const resetFlatButton = document.getElementById("reset-flat") as HTMLButtonElement | null;
 
   let activeEq: EqGraph | null = null;
   let masterGain: GainNode | null = null;
   let isBypassed = false;
+  let customPresets: Record<string, number[]> = {};
+  let selectedPreset: string | null = null;
+
+  type RalphApi = {
+    version: string;
+    eqSettings?: {
+      get: () => Promise<EqSettings>;
+      set: (settings: EqSettings) => Promise<void>;
+    };
+  };
+
+  const ralphApi = (window as Window & { ralph?: RalphApi }).ralph;
 
   const formatDb = (value: number) => `${value > 0 ? "+" : ""}${value} dB`;
 
@@ -48,6 +73,52 @@ if (root) {
   };
 
   const dbToGain = (db: number) => Math.pow(10, db / 20);
+
+  const bandCount = eqSliders.length;
+  const defaultPresetMap = createPresetMap(DEFAULT_PRESETS, bandCount);
+
+  const getSettingsSnapshot = (): EqSettings => {
+    return {
+      gains: normalizeGains(
+        eqSliders.map((slider) => Number(slider.value)),
+        bandCount
+      ),
+      masterDb: Number(masterSlider?.value ?? 0),
+      bypassed: isBypassed,
+      selectedPreset,
+      customPresets
+    };
+  };
+
+  const saveSettings = async () => {
+    if (!ralphApi?.eqSettings) {
+      return;
+    }
+    await ralphApi.eqSettings.set(getSettingsSnapshot());
+  };
+
+  const updatePresetSelectOptions = () => {
+    if (!presetSelect) {
+      return;
+    }
+    const presetNames = [
+      ...new Set([...Object.keys(customPresets), ...DEFAULT_PRESETS.map((preset) => preset.name)])
+    ];
+    presetSelect.innerHTML = "";
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Select preset";
+    presetSelect.append(placeholder);
+    presetNames.forEach((name) => {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      presetSelect.append(option);
+    });
+    if (selectedPreset) {
+      presetSelect.value = selectedPreset;
+    }
+  };
 
   const updateMaster = () => {
     if (!masterSlider) {
@@ -75,6 +146,7 @@ if (root) {
         setBandGain(activeEq, index, value);
       }
     });
+    void saveSettings();
   };
 
   const drawResponse = (gains: number[]) => {
@@ -157,6 +229,27 @@ if (root) {
     drawResponse(gains);
   };
 
+  const applyGains = (gains: number[]) => {
+    const normalized = normalizeGains(gains, bandCount);
+    eqSliders.forEach((slider, index) => {
+      slider.value = normalized[index].toString();
+    });
+    updateEqValues();
+    updateResponseGraph();
+  };
+
+  const applyPresetByName = (name: string) => {
+    const gains = resolvePresetGains(name, customPresets, defaultPresetMap, bandCount);
+    if (!gains) {
+      return;
+    }
+    selectedPreset = name;
+    if (presetSelect) {
+      presetSelect.value = name;
+    }
+    applyGains(gains);
+  };
+
   const drawWaveform = (analyser: AnalyserNode, canvasElement: HTMLCanvasElement) => {
     const context = canvasElement.getContext("2d");
     if (!context) {
@@ -226,6 +319,10 @@ if (root) {
 
   eqSliders.forEach((slider) => {
     slider.addEventListener("input", () => {
+      selectedPreset = null;
+      if (presetSelect) {
+        presetSelect.value = "";
+      }
       updateEqValues();
       updateResponseGraph();
     });
@@ -233,6 +330,7 @@ if (root) {
 
   masterSlider?.addEventListener("input", () => {
     updateMaster();
+    void saveSettings();
   });
 
   bypassToggle?.addEventListener("change", () => {
@@ -253,12 +351,91 @@ if (root) {
       }
     }
     updateResponseGraph();
+    void saveSettings();
   });
+
+  presetButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const presetName = button.dataset.preset;
+      if (!presetName) {
+        return;
+      }
+      applyPresetByName(presetName);
+    });
+  });
+
+  savePresetButton?.addEventListener("click", () => {
+    const name = presetNameInput?.value.trim();
+    if (!name) {
+      return;
+    }
+    customPresets = {
+      ...customPresets,
+      [name]: normalizeGains(
+        eqSliders.map((slider) => Number(slider.value)),
+        bandCount
+      )
+    };
+    selectedPreset = name;
+    updatePresetSelectOptions();
+    if (presetNameInput) {
+      presetNameInput.value = "";
+    }
+    void saveSettings();
+  });
+
+  loadPresetButton?.addEventListener("click", () => {
+    const name = presetSelect?.value;
+    if (!name) {
+      return;
+    }
+    applyPresetByName(name);
+  });
+
+  resetFlatButton?.addEventListener("click", () => {
+    selectedPreset = "Flat";
+    if (presetSelect) {
+      presetSelect.value = "Flat";
+    }
+    applyGains(new Array(bandCount).fill(0));
+  });
+
+  const loadPersistedSettings = async () => {
+    if (!ralphApi?.eqSettings) {
+      updatePresetSelectOptions();
+      return;
+    }
+    try {
+      const stored = await ralphApi.eqSettings.get();
+      const gains = normalizeGains(stored?.gains ?? [], bandCount);
+      customPresets = stored?.customPresets ?? {};
+      selectedPreset = stored?.selectedPreset ?? null;
+      isBypassed = Boolean(stored?.bypassed ?? false);
+      if (bypassToggle) {
+        bypassToggle.checked = isBypassed;
+      }
+      if (bypassStatus) {
+        bypassStatus.textContent = isBypassed ? "EQ Bypassed" : "EQ Active";
+        bypassStatus.classList.toggle("status-pill--muted", !isBypassed);
+      }
+      eqSliders.forEach((slider) => {
+        slider.disabled = isBypassed;
+      });
+      if (masterSlider) {
+        masterSlider.value = `${Number(stored?.masterDb ?? 0)}`;
+      }
+      updatePresetSelectOptions();
+      applyGains(gains);
+    } catch {
+      updatePresetSelectOptions();
+    }
+  };
 
   void populateInputs();
   updateEqValues();
   updateMaster();
   updateResponseGraph();
+  void loadPersistedSettings();
 
   startButton?.addEventListener("click", () => {
     const AudioContextConstructor =

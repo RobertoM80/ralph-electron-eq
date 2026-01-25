@@ -43,3 +43,9 @@
 - Added dark theme styling, response graph, master volume, and bypass toggle
 - Added slider animation polish and response visualization updates
 - Tests: npm test, bun typecheck, bun test, bun lint
+
+### Completed: EQ controls and presets
+- PRD item: "EQ controls and presets"
+- Added preset manager with save/load/reset and persisted EQ settings via electron-store IPC
+- Added default preset logic and helper tests
+- Tests: npm test, bun typecheck, bun test, bun lint

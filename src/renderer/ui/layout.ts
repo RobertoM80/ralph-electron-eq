@@ -1,4 +1,6 @@
-export const DEFAULT_PRESET_LABELS = ["Flat", "Rock", "Pop", "Jazz", "Vocal", "Bass"];
+import { DEFAULT_PRESETS } from "../audio/presets";
+
+export const DEFAULT_PRESET_LABELS = DEFAULT_PRESETS.map((preset) => preset.name);
 
 export function formatFrequencyLabel(frequency: number): string {
   if (frequency >= 1000) {
@@ -37,7 +39,10 @@ export function renderEqSliders(frequencies: number[]): string {
 
 export function renderPresetButtons(presets: string[]): string {
   return presets
-    .map((preset) => `<button class="preset-button" type="button">${preset}</button>`)
+    .map(
+      (preset) =>
+        `<button class="preset-button" type="button" data-preset="${preset}">${preset}</button>`
+    )
     .join("");
 }
 
@@ -244,6 +249,54 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         flex-wrap: wrap;
         gap: 10px;
         margin-top: 18px;
+      }
+
+      .preset-manager {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) auto auto;
+        gap: 10px;
+        align-items: center;
+        margin-top: 16px;
+      }
+
+      .preset-manager label {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .preset-manager input,
+      .preset-manager select,
+      .preset-manager button {
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        font-family: inherit;
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .preset-manager button {
+        cursor: pointer;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .preset-manager button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
+      }
+
+      .preset-manager button[data-variant="primary"] {
+        background: var(--accent);
+        border-color: transparent;
+      }
+
+      .preset-manager button[data-variant="ghost"] {
+        background: rgba(45, 212, 191, 0.18);
+        border-color: rgba(45, 212, 191, 0.4);
+        color: #d1fae5;
       }
 
       .preset-button {
@@ -504,6 +557,10 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         .app__grid {
           grid-template-columns: 1fr;
         }
+
+        .preset-manager {
+          grid-template-columns: 1fr;
+        }
       }
 
       @media (max-width: 640px) {
@@ -560,6 +617,19 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
               </div>
             </div>
             <div class="eq-grid">${sliders}</div>
+            <div class="preset-manager" aria-label="Preset manager">
+              <label>
+                Preset name
+                <input id="preset-name" type="text" placeholder="Name" />
+              </label>
+              <button id="save-preset" type="button" data-variant="primary">Save</button>
+              <label>
+                Load preset
+                <select id="preset-select"></select>
+              </label>
+              <button id="load-preset" type="button">Load</button>
+              <button id="reset-flat" type="button" data-variant="ghost">Reset Flat</button>
+            </div>
             <div class="preset-row" aria-label="Preset buttons">${presets}</div>
           </section>
           <section class="panel">

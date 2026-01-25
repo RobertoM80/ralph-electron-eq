@@ -74,7 +74,7 @@
       "Add reset to flat button",
       "Persist settings using electron-store"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "functionality",

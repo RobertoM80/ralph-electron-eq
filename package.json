@@ -15,6 +15,9 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,css,html,json,md}\"",
     "package": "electron-builder"
   },
+  "dependencies": {
+    "electron-store": "^8.2.0"
+  },
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^25.0.10",

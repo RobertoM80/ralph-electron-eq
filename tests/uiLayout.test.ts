@@ -41,5 +41,10 @@ describe("ui layout helpers", () => {
     expect(html).toContain('id="freq-response"');
     expect(html).toContain('id="master-volume"');
     expect(html).toContain('id="bypass-toggle"');
+    expect(html).toContain('id="preset-name"');
+    expect(html).toContain('id="save-preset"');
+    expect(html).toContain('id="preset-select"');
+    expect(html).toContain('id="load-preset"');
+    expect(html).toContain('id="reset-flat"');
   });
 });
