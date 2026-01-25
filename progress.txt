@@ -55,3 +55,8 @@
 - Added parametric Q control, stereo/mono routing, and low/high-cut filters
 - Added input/output level meters in the UI
 - Tests: npm test, bun typecheck, bun test, bun lint
+
+### Completed: Unit testing setup
+- PRD item: "Unit testing setup"
+- Added Jest jsdom environment, Web Audio mocks, and DOM-focused testing-library coverage
+- Tests: bun typecheck, bun run test, bun lint
