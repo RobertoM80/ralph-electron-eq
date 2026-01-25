@@ -1,0 +1,159 @@
+[
+  {
+    "category": "setup",
+    "description": "Initialize Electron project with TypeScript",
+    "steps": [
+      "Create a new Electron project using electron-forge or similar template",
+      "Set up TypeScript for both main and renderer processes",
+      "Configure build tools (webpack or similar) for bundling",
+      "Install necessary dependencies: electron, typescript, jest for testing"
+    ],
+    "passes": true
+  },
+  {
+    "category": "setup",
+    "description": "Project structure and configuration",
+    "steps": [
+      "Set up folder structure: src/main, src/renderer, src/shared, tests",
+      "Configure tsconfig.json for strict TypeScript settings",
+      "Set up ESLint and Prettier for code quality",
+      "Initialize package.json with scripts for build, test, and package"
+    ],
+    "passes": false
+  },
+  {
+    "category": "core",
+    "description": "Audio processing setup",
+    "steps": [
+      "Integrate Web Audio API in renderer process for real-time audio processing",
+      "Create audio context and nodes for equalizer bands",
+      "Implement frequency bands (e.g., 32Hz, 64Hz, 125Hz, 250Hz, 500Hz, 1kHz, 2kHz, 4kHz, 8kHz, 16kHz)",
+      "Add gain controls for each band"
+    ],
+    "passes": false
+  },
+  {
+    "category": "core",
+    "description": "Audio input/output handling",
+    "steps": [
+      "Implement audio input selection (microphone, system audio if possible)",
+      "Add audio output routing",
+      "Handle permissions for audio access",
+      "Create audio visualization (waveform or spectrum)"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "Main UI layout",
+    "steps": [
+      "Design main window layout similar to reference picture but with slight design changes",
+      "Create responsive UI using HTML/CSS/JS or a framework like React",
+      "Add sliders for each EQ band with labels",
+      "Include preset buttons (Flat, Rock, Pop, Jazz, etc.)"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "UI components and styling",
+    "steps": [
+      "Implement custom slider components with smooth animations",
+      "Add dark theme with modern styling",
+      "Create frequency response graph visualization",
+      "Add volume master control and bypass toggle"
+    ],
+    "passes": false
+  },
+  {
+    "category": "functionality",
+    "description": "EQ controls and presets",
+    "steps": [
+      "Implement real-time gain adjustment for each band",
+      "Create preset system with save/load functionality",
+      "Add reset to flat button",
+      "Persist settings using electron-store"
+    ],
+    "passes": false
+  },
+  {
+    "category": "functionality",
+    "description": "Advanced features",
+    "steps": [
+      "Add parametric EQ options (Q factor adjustment)",
+      "Implement stereo/mono toggle",
+      "Add low-cut/high-cut filters",
+      "Include audio metering (input/output levels)"
+    ],
+    "passes": false
+  },
+  {
+    "category": "testing",
+    "description": "Unit testing setup",
+    "steps": [
+      "Configure Jest and testing-library for unit tests",
+      "Set up test environment for Electron renderer process",
+      "Create mock for Web Audio API",
+      "Write tests for audio processing logic"
+    ],
+    "passes": false
+  },
+  {
+    "category": "testing",
+    "description": "Extensive unit tests",
+    "steps": [
+      "Write unit tests for all audio processing functions",
+      "Test UI components for rendering and interactions",
+      "Add integration tests for EQ controls",
+      "Achieve high test coverage (>80%)",
+      "Set up CI/CD for automated testing"
+    ],
+    "passes": false
+  },
+  {
+    "category": "build",
+    "description": "Packaging for Windows and Mac",
+    "steps": [
+      "Configure electron-builder for cross-platform builds",
+      "Set up build scripts for Windows (.exe) and Mac (.dmg/.app)",
+      "Add app icons and metadata",
+      "Test builds on both platforms"
+    ],
+    "passes": false
+  },
+  {
+    "category": "build",
+    "description": "Distribution and deployment",
+    "steps": [
+      "Create installer packages",
+      "Set up auto-updater using electron-updater",
+      "Test installation and uninstallation",
+      "Prepare release notes and versioning"
+    ],
+    "passes": false
+  },
+  {
+    "category": "quality",
+    "description": "Code quality and performance",
+    "steps": [
+      "Ensure TypeScript strict mode with no errors",
+      "Optimize audio processing for low latency",
+      "Add error handling and logging",
+      "Profile and fix performance bottlenecks"
+    ],
+    "passes": false
+  },
+  {
+    "category": "verification",
+    "description": "Final testing and verification",
+    "steps": [
+      "Run all unit tests and ensure they pass",
+      "Test audio functionality on Windows and Mac",
+      "Verify UI responsiveness and design",
+      "Compare UI styling and functionality to the reference image in images/image.png and ensure similarities with slight design changes",
+      "Perform end-to-end testing with real audio input",
+      "Fix any bugs and iterate"
+    ],
+    "passes": false
+  }
+]

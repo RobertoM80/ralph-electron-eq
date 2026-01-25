@@ -1,0 +1,30 @@
+{
+  "name": "ralph-electron-eq",
+  "version": "0.1.0",
+  "type": "commonjs",
+  "main": "dist/main.js",
+  "private": true,
+  "scripts": {
+    "build": "webpack --config webpack.config.cjs",
+    "dev": "webpack --config webpack.config.cjs --watch",
+    "start": "bun run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "lint": "eslint \"**/*.{ts,tsx}\" --max-warnings 0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^25.0.10",
+    "@typescript-eslint/eslint-plugin": "^8.53.1",
+    "@typescript-eslint/parser": "^8.53.1",
+    "electron": "^40.0.0",
+    "eslint": "^9.39.2",
+    "html-webpack-plugin": "^5.6.6",
+    "jest": "^30.2.0",
+    "ts-jest": "^29.4.6",
+    "ts-loader": "^9.5.4",
+    "typescript": "^5.9.3",
+    "webpack": "^5.104.1",
+    "webpack-cli": "^6.0.1"
+  }
+}

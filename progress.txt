@@ -1,0 +1,14 @@
+# Progress Log
+# Ralph uses this file to track completed work across iterations.
+# Delete this file when sprint is complete.
+
+## Session Started
+
+---
+
+### Completed: Initialize Electron project with TypeScript
+- PRD item: "Initialize Electron project with TypeScript"
+- Added Electron main/renderer scaffolding with Webpack bundling
+- Added Jest + ts-jest test setup and a basic unit test
+- Added ESLint config to satisfy lint gate
+- Files: package.json, tsconfig.json, webpack.config.cjs, jest.config.cjs, .eslintrc.cjs, src/main/main.ts, src/main/preload.ts, src/renderer/index.html, src/renderer/renderer.ts, src/shared/appConfig.ts, tests/appConfig.test.ts, prd.json
