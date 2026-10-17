@@ -15,12 +15,17 @@ describe("ui layout helpers", () => {
     expect(formatFrequencyLabel(16000)).toBe("16kHz");
   });
 
-  it("renders eq slider markup for each band", () => {
+  it("renders exactly the ten baseline EQ bands and labels", () => {
+    expect(DEFAULT_EQ_FREQUENCIES).toEqual([
+      32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000
+    ]);
     const html = renderEqSliders(DEFAULT_EQ_FREQUENCIES);
+    expect(html.match(/class="eq-band__slider"/g)).toHaveLength(10);
     expect(html).toContain('data-band="0"');
     expect(html).toContain('data-band="9"');
-    expect(html).toContain("32Hz");
-    expect(html).toContain("1kHz");
+    ["32Hz", "64Hz", "125Hz", "250Hz", "500Hz", "1kHz", "2kHz", "4kHz", "8kHz", "16kHz"].forEach(
+      (label) => expect(html).toContain(`<span class="eq-band__label">${label}</span>`)
+    );
   });
 
   it("renders preset buttons", () => {

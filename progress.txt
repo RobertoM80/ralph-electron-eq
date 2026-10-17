@@ -69,3 +69,19 @@
 - Achieved 98.83% test coverage (far exceeding 80% requirement)
 - Fixed all linting issues and TypeScript strict mode compliance
 - Tests: npm test, bun typecheck, bun lint
+
+### Issue #1 T1: Restore the quality gate (2026-10-17)
+- Authorized scope: AC-01..AC-08, approved plan IC_kwDOTeazJs8AAAABckn_Zg. Launcher owns version control, publication and independent QA.
+- Supplied history reports onboarding base e4582583631431e1723bd292b444b7211b5990a1 reconciled into this workspace. The previous role-file startup failure is resolved: all six onboarding files are present. No onboarding/policy edits made.
+- package.json already defines typecheck as tsc --noEmit. Its contents were preserved; no package-script change was necessary.
+- Strengthened uiLayout's regression check to require the exact ten baseline frequencies, ten slider inputs and all ten labels. Existing band-index, anchor and DOM accessibility assertions remain active.
+- No pending tests needed on this baseline: audio-visualizer, preset-name and reset-flat are present; Master volume, 32Hz gain, Input source and Start Audio Engine accessibility checks pass. The reported missing features concern a different working copy; no Glass Console work adopted.
+- CI now invokes the existing Jest script through Bun in serial mode with coverage and runs the build after tests; its existing typecheck/lint steps and Node 18/20 matrix remain.
+- Reviewed all 14 PRD entries with per-item evidence notes. Changed UI components/bypass, extensive tests, packaging, distribution/updates, performance and final verification to not passing. Kept the eight implemented baseline items passing; real hardware and packaged verification are not implied. Historical coverage claims above describe imported helpers, not full application interaction coverage.
+- Excluded owner working-copy changes: package.json, eq.ts, renderer.ts and layout.ts were not edited. Before/after SHA-256 inventories in logs/t1 establish preservation during this run; comparison against the owner's original checkout remains launcher-owned.
+- Changed files: .github/workflows/test.yml, tests/uiLayout.test.ts, prd.json, progress.txt. No audio/UI behavior, dependency, permission or storage changes.
+- Validation evidence: logs/t1 (ignored local evidence); candidate remains uncommitted and its final revision is assigned by the launcher. No installs or git/gh operations performed.
+- Local validation: bun run typecheck, npm run typecheck, direct node node_modules/typescript/bin/tsc --noEmit, npm run lint and npm run build all exit 0. npm run test -- --runInBand and the CI command bun run test --runInBand --coverage both exit 0: 10 suites, 76 tests, 0 pending. Coverage is 98.83% statements for imported modules, excluding renderer.ts/main/preload. Logs: bun-typecheck.log, npm-typecheck.log, direct-typecheck.log, lint.log, build.log, test.log, test-coverage.log.
+- Environment: existing shared node_modules junction, Node v24.4.1, Bun 1.3.6. PowerShell initially rejected npm.ps1 and bun.ps1 with PSSecurityException/UnauthorizedAccess (script execution disabled); standard npm.cmd/bun.cmd entry points succeeded without changing execution policy. PowerShell renders native stderr as NativeCommandError in some Tee-Object logs even for passing commands; recorded native exit codes are 0.
+- Metadata validation exits 0: parsed workflow YAML preserves Node 18/20 matrix and all four gates; typecheck script, 14 PRD review notes and six onboarding files checked (metadata.log). Protected source/package/policy hashes match before/after (preserved-files-before.json, preserved-files-after.json).
+- Remaining evidence: fresh-checkout dependency preparation and host gates, exact-revision independent QA, PR Actions matrix, and post-merge onboarding inventory belong to launcher/coordinator. Existing green onboarding-main CI does not prove this candidate's PR CI.
