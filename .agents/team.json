@@ -1,0 +1,43 @@
+{
+  "defaultBranch": "main",
+  "sharedDirectories": [
+    "node_modules"
+  ],
+  "validation": [
+    {
+      "name": "lint",
+      "command": [
+        "npm",
+        "run",
+        "lint"
+      ]
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ]
+    },
+    {
+      "name": "test",
+      "command": [
+        "npm",
+        "run",
+        "test",
+        "--",
+        "--runInBand"
+      ],
+      "timeoutMs": 600000
+    },
+    {
+      "name": "build",
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ]
+    }
+  ]
+}
