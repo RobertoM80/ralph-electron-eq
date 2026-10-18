@@ -23,14 +23,18 @@ const lastSaved = (save: jest.Mock): EqSettings => save.mock.calls[save.mock.cal
 const selectMode = (count: number) =>
   fireEvent.change(screen.getByLabelText("EQ bands"), { target: { value: `${count}` } });
 
-async function mount(stored: Promise<EqSettings> = Promise.resolve(DEFAULT_EQ_SETTINGS)) {
+async function mount(
+  stored: Promise<EqSettings> | (() => Promise<EqSettings>) = Promise.resolve(DEFAULT_EQ_SETTINGS)
+) {
   jest.resetModules();
   document.body.innerHTML = '<div id="app"></div>';
   const save = jest.fn().mockResolvedValue(undefined);
   Object.defineProperty(window, "ralph", {
     configurable: true,
-    value: { eqSettings: { get: () => stored, set: save } }
+    value: { eqSettings: { get: typeof stored === "function" ? stored : () => stored, set: save } }
   });
+  // Cold module loading in CI can cross an event-loop turn before settings are requested.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   await import("../src/renderer/renderer");
   await flush();
   return save;
@@ -194,7 +198,7 @@ describe("renderer band modes and persisted settings", () => {
   });
 
   it("preserves stored data when loading fails and reports save failures", async () => {
-    const save = await mount(Promise.reject(new Error("read failed")));
+    const save = await mount(() => Promise.reject(new Error("read failed")));
     expect(screen.getByText(/Could not load settings/)).toBeVisible();
     selectMode(30);
     expect(save).not.toHaveBeenCalled();
