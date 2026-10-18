@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/dom";
+import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { DEFAULT_EQ_SETTINGS, type EqSettings } from "../src/shared/eqSettings";
 import { DEFAULT_EQ_FREQUENCIES, THIRTY_BAND_FREQUENCIES } from "../src/renderer/audio/eq";
 import { resampleGains } from "../src/renderer/audio/presets";
@@ -15,28 +15,34 @@ const responseContext = {
   stroke: jest.fn(),
   fill: jest.fn()
 };
-const flush = async () => {
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-};
 const sliders = () => Array.from(document.querySelectorAll<HTMLInputElement>(".eq-band__slider"));
 const lastSaved = (save: jest.Mock): EqSettings => save.mock.calls[save.mock.calls.length - 1][0];
 const selectMode = (count: number) =>
   fireEvent.change(screen.getByLabelText("EQ bands"), { target: { value: `${count}` } });
 
 async function mount(
-  stored: Promise<EqSettings> | (() => Promise<EqSettings>) = Promise.resolve(DEFAULT_EQ_SETTINGS)
+  stored: Promise<EqSettings> | (() => Promise<EqSettings>) = Promise.resolve(DEFAULT_EQ_SETTINGS),
+  waitForSettings = true
 ) {
   jest.resetModules();
   document.body.innerHTML = '<div id="app"></div>';
   const save = jest.fn().mockResolvedValue(undefined);
+  const get = jest.fn(typeof stored === "function" ? stored : () => stored);
   Object.defineProperty(window, "ralph", {
     configurable: true,
-    value: { eqSettings: { get: typeof stored === "function" ? stored : () => stored, set: save } }
+    // The test bridge is replaced between mounts, unlike Electron's read-only bridge.
+    writable: true,
+    value: { eqSettings: { get, set: save } }
   });
   // Cold module loading in CI can cross an event-loop turn before settings are requested.
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   await import("../src/renderer/renderer");
-  await flush();
+  expect(get).toHaveBeenCalledTimes(1);
+  if (waitForSettings) {
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start Audio Engine" })).toBeEnabled()
+    );
+  }
   return save;
 }
 
@@ -65,6 +71,7 @@ describe("renderer band modes and persisted settings", () => {
   });
   afterEach(() => {
     jest.restoreAllMocks();
+    Reflect.deleteProperty(window, "ralph");
   });
 
   it("renders labelled 10/30 controls, exact labels and contiguous faders with fresh handlers and plotting", async () => {
@@ -142,6 +149,40 @@ describe("renderer band modes and persisted settings", () => {
     expect(lastSaved(save).gains[29]).toBe(-3);
   });
 
+  it("restores settings across an event-loop turn and replaces the bridge on each mount", async () => {
+    const firstSave = await mount(
+      () =>
+        new Promise<EqSettings>((resolve) => {
+          setTimeout(() => resolve({ ...DEFAULT_EQ_SETTINGS, gains: [4] }), 0);
+        })
+    );
+    expect(Number(sliders()[0].value)).toBe(4);
+    expect(firstSave).not.toHaveBeenCalled();
+    const secondSave = await mount(
+      () =>
+        new Promise<EqSettings>((resolve) => {
+          setTimeout(
+            () => resolve({ ...DEFAULT_EQ_SETTINGS, bandCount: 30, gains: new Array(30).fill(-2) }),
+            0
+          );
+        })
+    );
+    expect(sliders()).toHaveLength(30);
+    expect(Number(sliders()[29].value)).toBe(-2);
+    fireEvent.input(sliders()[29], { target: { value: "3" } });
+    expect(lastSaved(secondSave).gains[29]).toBe(3);
+    expect(firstSave).not.toHaveBeenCalled();
+    const failedSave = await mount(
+      () =>
+        new Promise<EqSettings>((_resolve, reject) => {
+          setTimeout(() => reject(new Error("delayed read failed")), 0);
+        })
+    );
+    expect(screen.getByText(/Could not load settings/)).toBeVisible();
+    selectMode(30);
+    expect(failedSave).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, 20, "30", null])(
     "restores legacy/unsupported mode %s as ten bands",
     async (bandCount) => {
@@ -175,12 +216,12 @@ describe("renderer band modes and persisted settings", () => {
       selectedPreset: "Saved",
       customPresets: { Saved: new Array(10).fill(2) }
     };
-    const save = await mount(pending);
+    const save = await mount(pending, false);
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByLabelText("EQ bands")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Start Audio Engine" })).toBeDisabled();
     restore(stored);
-    await flush();
+    await waitFor(() => expect(screen.getByLabelText("EQ bands")).toBeEnabled());
     expect(save).not.toHaveBeenCalled();
     expect(sliders()).toHaveLength(30);
     expect(sliders().every((slider) => slider.disabled)).toBe(true);
@@ -205,8 +246,7 @@ describe("renderer band modes and persisted settings", () => {
     const workingSave = await mount();
     workingSave.mockRejectedValueOnce(new Error("disk full"));
     selectMode(30);
-    await flush();
-    expect(screen.getByText(/Could not save settings/)).toBeVisible();
+    await waitFor(() => expect(screen.getByText(/Could not save settings/)).toBeVisible());
     expect(sliders()).toHaveLength(30);
   });
 
@@ -225,7 +265,7 @@ describe("renderer band modes and persisted settings", () => {
       })
     );
     fireEvent.click(screen.getByRole("button", { name: "Start Audio Engine" }));
-    await flush();
+    await waitFor(() => expect(screen.getByText("Audio engine running.")).toBeVisible());
     const context = TestAudioContext.instances[0];
     const source = context.analysers[0];
     const previousInput = [...source.connections][0];
