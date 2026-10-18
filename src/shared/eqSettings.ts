@@ -1,6 +1,7 @@
 export type EqPresetMap = Record<string, number[]>;
 
 export interface EqSettings {
+  bandCount?: 10 | 30;
   gains: number[];
   masterDb: number;
   bypassed: boolean;
@@ -15,6 +16,7 @@ export interface EqSettings {
 }
 
 export const DEFAULT_EQ_SETTINGS: EqSettings = {
+  bandCount: 10,
   gains: [],
   masterDb: 0,
   bypassed: false,
@@ -29,3 +31,5 @@ export const DEFAULT_EQ_SETTINGS: EqSettings = {
 };
 
 export const EQ_SETTINGS_STORE_KEY = "eqSettings";
+
+export const normalizeBandCount = (value: unknown): 10 | 30 => (value === 30 ? 30 : 10);

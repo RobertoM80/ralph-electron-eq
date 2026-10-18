@@ -1,6 +1,8 @@
 import {
   createEqualizer,
   DEFAULT_EQ_FREQUENCIES,
+  getEqFrequencies,
+  replaceEqualizer,
   setAllBandQ,
   setBandGain,
   setHighCut,
@@ -11,6 +13,7 @@ import {
   createPresetMap,
   DEFAULT_PRESETS,
   normalizeGains,
+  resampleGains,
   resolvePresetGains
 } from "./audio/presets";
 import {
@@ -23,8 +26,8 @@ import {
   sampleMeter,
   sampleWaveform
 } from "./audio/io";
-import { DEFAULT_PRESET_LABELS, renderAppLayout } from "./ui/layout";
-import type { EqSettings } from "../shared/eqSettings";
+import { DEFAULT_PRESET_LABELS, renderAppLayout, renderEqSliders } from "./ui/layout";
+import { normalizeBandCount, type EqSettings } from "../shared/eqSettings";
 
 const root = document.getElementById("app");
 
@@ -41,8 +44,12 @@ if (root) {
   const inputSelect = document.getElementById("audio-input") as HTMLSelectElement | null;
   const canvas = document.getElementById("audio-visualizer") as HTMLCanvasElement | null;
   const responseCanvas = document.getElementById("freq-response") as HTMLCanvasElement | null;
-  const eqSliders = Array.from(document.querySelectorAll<HTMLInputElement>(".eq-band__slider"));
-  const eqValueLabels = Array.from(document.querySelectorAll<HTMLElement>(".eq-band__value"));
+  let eqSliders = Array.from(document.querySelectorAll<HTMLInputElement>(".eq-band__slider"));
+  let eqValueLabels = Array.from(document.querySelectorAll<HTMLElement>(".eq-band__value"));
+  const bandCountSelect = document.getElementById("band-count") as HTMLSelectElement;
+  const bandStrip = document.getElementById("eq-bands") as HTMLDivElement;
+  const modeError = document.getElementById("band-mode-error") as HTMLParagraphElement;
+  const presetSaveNote = document.getElementById("preset-save-note") as HTMLParagraphElement;
   const masterSlider = document.getElementById("master-volume") as HTMLInputElement | null;
   const masterValue = document.getElementById("master-value");
   const bypassToggle = document.getElementById("bypass-toggle") as HTMLInputElement | null;
@@ -81,6 +88,7 @@ if (root) {
   let lowCutHz = Number(lowCutSlider?.value ?? 80);
   let highCutHz = Number(highCutSlider?.value ?? 16000);
   let stereoMode: "stereo" | "mono" = monoToggle?.checked ? "mono" : "stereo";
+  let settingsReady = false;
 
   type RalphApi = {
     version: string;
@@ -92,7 +100,7 @@ if (root) {
 
   const ralphApi = (window as Window & { ralph?: RalphApi }).ralph;
 
-  const formatDb = (value: number) => `${value > 0 ? "+" : ""}${value} dB`;
+  const formatDb = (value: number) => `${value > 0 ? "+" : ""}${Number(value.toFixed(3))} dB`;
 
   const setSliderFill = (slider: HTMLInputElement, value: number) => {
     const min = Number(slider.min);
@@ -113,11 +121,12 @@ if (root) {
     return `${db.toFixed(1)} dB`;
   };
 
-  const bandCount = eqSliders.length;
-  const defaultPresetMap = createPresetMap(DEFAULT_PRESETS, bandCount);
+  let bandCount: 10 | 30 = 10;
+  let frequencies = getEqFrequencies(bandCount);
 
   const getSettingsSnapshot = (): EqSettings => {
     return {
+      bandCount,
       gains: normalizeGains(
         eqSliders.map((slider) => Number(slider.value)),
         bandCount
@@ -136,10 +145,15 @@ if (root) {
   };
 
   const saveSettings = async () => {
-    if (!ralphApi?.eqSettings) {
+    if (!settingsReady || !ralphApi?.eqSettings) {
       return;
     }
-    await ralphApi.eqSettings.set(getSettingsSnapshot());
+    try {
+      await ralphApi.eqSettings.set(getSettingsSnapshot());
+    } catch {
+      if (statusText)
+        statusText.textContent = "Could not save settings. Your changes remain active.";
+    }
   };
 
   const updatePresetSelectOptions = () => {
@@ -281,8 +295,8 @@ if (root) {
     const padding = 14;
     const minDb = -12;
     const maxDb = 12;
-    const minLog = Math.log10(DEFAULT_EQ_FREQUENCIES[0]);
-    const maxLog = Math.log10(DEFAULT_EQ_FREQUENCIES[DEFAULT_EQ_FREQUENCIES.length - 1]);
+    const minLog = Math.log10(frequencies[0]);
+    const maxLog = Math.log10(frequencies[frequencies.length - 1]);
 
     context.clearRect(0, 0, width, height);
     context.fillStyle = "#0b121a";
@@ -306,7 +320,7 @@ if (root) {
     context.lineTo(width - padding, zeroY);
     context.stroke();
 
-    const points = DEFAULT_EQ_FREQUENCIES.map((frequency, index) => {
+    const points = frequencies.map((frequency, index) => {
       const logPosition = (Math.log10(frequency) - minLog) / (maxLog - minLog);
       const x = padding + logPosition * (width - padding * 2);
       const gain = gains[index] ?? 0;
@@ -357,7 +371,12 @@ if (root) {
   };
 
   const applyPresetByName = (name: string) => {
-    const gains = resolvePresetGains(name, customPresets, defaultPresetMap, bandCount);
+    const gains = resolvePresetGains(
+      name,
+      customPresets,
+      createPresetMap(DEFAULT_PRESETS, bandCount),
+      bandCount
+    );
     if (!gains) {
       return;
     }
@@ -435,15 +454,86 @@ if (root) {
     void populateInputs();
   });
 
-  eqSliders.forEach((slider) => {
-    slider.addEventListener("input", () => {
+  bandStrip.addEventListener("input", (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.matches(".eq-band__slider")) {
+      // Keep manual edits in 1 dB steps while allowing exact interpolated values on restore.
+      event.target.value = `${Math.round(Number(event.target.value))}`;
       selectedPreset = null;
       if (presetSelect) {
         presetSelect.value = "";
       }
       updateEqValues();
       updateResponseGraph();
+    }
+  });
+
+  bandStrip.addEventListener("keydown", (event) => {
+    const slider = event.target;
+    if (
+      !(slider instanceof HTMLInputElement) ||
+      !slider.matches(".eq-band__slider") ||
+      slider.disabled
+    )
+      return;
+    const delta = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
+    if (delta === undefined) return;
+    event.preventDefault();
+    const value = Number(slider.value);
+    const next = delta > 0 ? Math.floor(value) + 1 : Math.ceil(value) - 1;
+    slider.value = `${Math.max(-12, Math.min(12, next))}`;
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const renderBands = (count: 10 | 30, gains: number[]) => {
+    bandCount = count;
+    frequencies = getEqFrequencies(count);
+    bandStrip.innerHTML = renderEqSliders(frequencies);
+    eqSliders = Array.from(bandStrip.querySelectorAll<HTMLInputElement>(".eq-band__slider"));
+    eqValueLabels = Array.from(bandStrip.querySelectorAll<HTMLElement>(".eq-band__value"));
+    eqSliders.forEach((slider) => {
+      slider.disabled = isBypassed;
     });
+    bandCountSelect.value = `${count}`;
+    presetSaveNote.hidden = count !== 30;
+    applyGains(gains);
+  };
+
+  bandCountSelect.addEventListener("change", () => {
+    const count = normalizeBandCount(Number(bandCountSelect.value));
+    if (count === bandCount) return;
+    const gains = resampleGains(
+      eqSliders.map((slider) => Number(slider.value)),
+      frequencies,
+      getEqFrequencies(count)
+    );
+    try {
+      // Synchronous preparation and commit serialize even rapid change events.
+      if (activeEq && inputAnalyser && masterGain) {
+        activeEq = replaceEqualizer(
+          activeEq,
+          inputAnalyser,
+          masterGain,
+          {
+            frequencies: getEqFrequencies(count),
+            q: qValue,
+            lowCutEnabled,
+            lowCutFrequency: lowCutHz,
+            highCutEnabled,
+            highCutFrequency: highCutHz
+          },
+          isBypassed ? gains.map(() => 0) : gains
+        );
+      }
+      selectedPreset = null;
+      if (presetSelect) presetSelect.value = "";
+      renderBands(count, gains);
+      modeError.hidden = true;
+    } catch {
+      bandCountSelect.value = `${bandCount}`;
+      modeError.textContent =
+        "Could not switch EQ bands. The previous mode is still active; try again.";
+      modeError.hidden = false;
+    }
   });
 
   masterSlider?.addEventListener("input", () => {
@@ -496,9 +586,10 @@ if (root) {
     }
     customPresets = {
       ...customPresets,
-      [name]: normalizeGains(
+      [name]: resampleGains(
         eqSliders.map((slider) => Number(slider.value)),
-        bandCount
+        frequencies,
+        DEFAULT_EQ_FREQUENCIES
       )
     };
     selectedPreset = name;
@@ -532,7 +623,8 @@ if (root) {
     }
     try {
       const stored = await ralphApi.eqSettings.get();
-      const gains = normalizeGains(stored?.gains ?? [], bandCount);
+      const storedBandCount = normalizeBandCount(stored?.bandCount);
+      const gains = normalizeGains(stored?.gains ?? [], storedBandCount);
       customPresets = stored?.customPresets ?? {};
       selectedPreset = stored?.selectedPreset ?? null;
       isBypassed = Boolean(stored?.bypassed ?? false);
@@ -585,14 +677,20 @@ if (root) {
         monoToggle.checked = stereoMode === "mono";
       }
       updatePresetSelectOptions();
-      applyGains(gains);
+      renderBands(storedBandCount, gains);
+      updateMaster();
       updateQValue();
       updateLowCut();
       updateHighCut();
       updateStereoMode();
     } catch {
       updatePresetSelectOptions();
+      if (statusText)
+        statusText.textContent =
+          "Could not load settings. Restart to retry; stored settings were preserved.";
+      return false;
     }
+    return true;
   };
 
   void populateInputs();
@@ -603,7 +701,24 @@ if (root) {
   updateLowCut();
   updateHighCut();
   updateStereoMode();
-  void loadPersistedSettings();
+  // Lock controls while restoring so neither defaults nor early edits overwrite stored settings.
+  const initialControls = Array.from(
+    root.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>(
+      "input, button, select"
+    )
+  );
+  initialControls.forEach((control) => {
+    control.disabled = true;
+  });
+  const settingsLoaded = loadPersistedSettings().then((loaded) => {
+    initialControls.forEach((control) => {
+      control.disabled = false;
+    });
+    eqSliders.forEach((slider) => {
+      slider.disabled = isBypassed;
+    });
+    settingsReady = loaded !== false;
+  });
 
   startButton?.addEventListener("click", () => {
     const AudioContextConstructor =
@@ -624,13 +739,14 @@ if (root) {
     }
 
     const startAudio = async () => {
+      await settingsLoaded;
       try {
         const context = new AudioContextConstructor();
         const deviceId = inputSelect?.value || undefined;
         const stream = await requestAudioInputStream(navigator.mediaDevices, deviceId);
         const source = context.createMediaStreamSource(stream);
         const eqGraph = createEqualizer(context, {
-          frequencies: DEFAULT_EQ_FREQUENCIES,
+          frequencies,
           q: qValue,
           initialGain: 0,
           lowCutEnabled,
