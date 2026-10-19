@@ -1,3 +1,5 @@
+import { DEFAULT_EQ_FREQUENCIES, getEqFrequencies } from "./eq";
+
 export interface EqPresetDefinition {
   name: string;
   gains: number[];
@@ -27,12 +29,37 @@ export const normalizeGains = (gains: number[], bandCount: number): number[] => 
   return normalized;
 };
 
+export const resampleGains = (
+  gains: number[],
+  sourceFrequencies: number[],
+  targetFrequencies: number[]
+): number[] => {
+  const source = normalizeGains(gains, sourceFrequencies.length);
+  return targetFrequencies.map((frequency) => {
+    if (source.length === 0) return 0;
+    if (frequency <= sourceFrequencies[0]) return source[0];
+    const upper = sourceFrequencies.findIndex((centre) => centre >= frequency);
+    if (upper === -1) return source[source.length - 1];
+    if (frequency === sourceFrequencies[upper]) return source[upper];
+    const lower = upper - 1;
+    const fraction =
+      Math.log(frequency / sourceFrequencies[lower]) /
+      Math.log(sourceFrequencies[upper] / sourceFrequencies[lower]);
+    return clampGain(source[lower] + fraction * (source[upper] - source[lower]));
+  });
+};
+
+const presetGainsForBands = (gains: number[], bandCount: number): number[] =>
+  bandCount === 30
+    ? resampleGains(gains, DEFAULT_EQ_FREQUENCIES, getEqFrequencies(30))
+    : normalizeGains(gains, bandCount);
+
 export const createPresetMap = (
   presets: EqPresetDefinition[],
   bandCount: number
 ): Record<string, number[]> => {
   return presets.reduce<Record<string, number[]>>((accumulator, preset) => {
-    accumulator[preset.name] = normalizeGains(preset.gains, bandCount);
+    accumulator[preset.name] = presetGainsForBands(preset.gains, bandCount);
     return accumulator;
   }, {});
 };
@@ -45,11 +72,13 @@ export const resolvePresetGains = (
 ): number[] | null => {
   const custom = customPresets[name];
   if (custom) {
-    return normalizeGains(custom, bandCount);
+    return presetGainsForBands(custom, bandCount);
   }
   const builtin = defaultPresets[name];
   if (builtin) {
-    return normalizeGains(builtin, bandCount);
+    return builtin.length === bandCount
+      ? normalizeGains(builtin, bandCount)
+      : presetGainsForBands(builtin, bandCount);
   }
   return null;
 };

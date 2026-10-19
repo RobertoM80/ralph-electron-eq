@@ -16,6 +16,10 @@ class MockNode {
   connect(destination: MockNode): void {
     this.connections.push(destination);
   }
+
+  disconnect(destination?: MockNode): void {
+    this.connections = destination ? this.connections.filter((node) => node !== destination) : [];
+  }
 }
 
 class MockGainNode extends MockNode {}

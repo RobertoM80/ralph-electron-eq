@@ -10,6 +10,12 @@ class MockAudioNode {
   connect(destination: MockAudioNode, output?: number, input?: number): void {
     this.connections.push({ destination, output, input });
   }
+
+  disconnect(destination?: MockAudioNode): void {
+    this.connections = destination
+      ? this.connections.filter((connection) => connection.destination !== destination)
+      : [];
+  }
 }
 
 class MockGainNode extends MockAudioNode {

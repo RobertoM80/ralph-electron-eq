@@ -5,8 +5,7 @@ export const DEFAULT_PRESET_LABELS = DEFAULT_PRESETS.map((preset) => preset.name
 export function formatFrequencyLabel(frequency: number): string {
   if (frequency >= 1000) {
     const value = frequency / 1000;
-    const label = Number.isInteger(value) ? value.toString() : value.toFixed(1);
-    return `${label}kHz`;
+    return `${value}kHz`;
   }
   return `${frequency}Hz`;
 }
@@ -24,7 +23,7 @@ export function renderEqSliders(frequencies: number[]): string {
               type="range"
               min="-12"
               max="12"
-              step="1"
+              step="any"
               value="0"
               data-band="${index}"
               aria-label="${label} gain"
@@ -126,6 +125,26 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         color: var(--accent);
       }
 
+      .band-mode {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+
+      .band-mode select {
+        height: 24px;
+        color: var(--ink);
+        background: var(--panel-strong);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+
+      .band-mode select:focus-visible {
+        outline: 2px solid var(--accent-2);
+        outline-offset: 2px;
+      }
+
       .app__grid {
         display: grid;
         grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
@@ -133,6 +152,7 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
       }
 
       .panel {
+        min-width: 0;
         background: var(--panel);
         border-radius: 18px;
         padding: 24px;
@@ -154,7 +174,10 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
 
       .eq-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(70px, 1fr);
+        overflow-x: auto;
+        padding: 4px 0 16px;
         gap: 16px;
         align-items: end;
       }
@@ -685,14 +708,22 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         <header class="app__header">
           <div>
             <h1 class="app__title">Ralph EQ Studio</h1>
-            <p class="app__subtitle">Shape the mix with a live, ten-band equalizer.</p>
+            <p class="app__subtitle">Shape the mix with a live equalizer.</p>
           </div>
+          <label class="band-mode" for="band-count">
+            EQ bands
+            <select id="band-count">
+              <option value="10"${options.frequencies.length === 10 ? " selected" : ""}>10 bands</option>
+              <option value="30"${options.frequencies.length === 30 ? " selected" : ""}>30 bands</option>
+            </select>
+          </label>
           <span class="app__badge">Studio Prototype</span>
         </header>
         <section class="app__grid">
           <section class="panel">
             <h2 class="panel__title">Equalizer Bands</h2>
-            <p class="panel__subtitle">Dial in sculpted boosts and cuts across the spectrum.</p>
+            <p class="panel__subtitle">Dial in boosts and cuts. Scroll the strip or Tab through the bands.</p>
+            <p id="band-mode-error" role="alert" hidden></p>
             <div class="response-card">
               <div class="response-header">
                 <h3 class="response-title">Frequency Response</h3>
@@ -786,13 +817,13 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
                 </div>
               </div>
             </div>
-            <div class="eq-grid">${sliders}</div>
+            <div id="eq-bands" class="eq-grid" role="group" aria-label="Equalizer bands">${sliders}</div>
             <div class="preset-manager" aria-label="Preset manager">
               <label>
                 Preset name
                 <input id="preset-name" type="text" placeholder="Name" />
               </label>
-              <button id="save-preset" type="button" data-variant="primary">Save</button>
+              <button id="save-preset" type="button" data-variant="primary" aria-describedby="preset-save-note">Save</button>
               <label>
                 Load preset
                 <select id="preset-select"></select>
@@ -800,6 +831,7 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
               <button id="load-preset" type="button">Load</button>
               <button id="reset-flat" type="button" data-variant="ghost">Reset Flat</button>
             </div>
+            <p id="preset-save-note" role="status"${options.frequencies.length === 30 ? "" : " hidden"}>Presets save 10 values; fine detail from 30 bands is reduced.</p>
             <div class="preset-row" aria-label="Preset buttons">${presets}</div>
           </section>
           <section class="panel">

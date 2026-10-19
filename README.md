@@ -1,5 +1,8 @@
 # Simple Web Project with Ralph Methodology & OpenCode
 
+The Electron EQ supports [switchable 10/30-band editing](docs/eq-band-modes.md),
+including preset conversion, saved mode selection and live filter-chain replacement.
+
 A step-by-step guide to creating a web project using the Ralph Wiggum autonomous AI development methodology with OpenCode CLI.
 
 > Based on [Matt Pocock's 11 Tips For AI Coding With Ralph Wiggum](https://www.aihero.dev/tips-for-ai-coding-with-ralph-wiggum)
