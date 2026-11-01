@@ -47,7 +47,7 @@ Preset and layout tests cover numerical interpolation, malformed gains and both 
 
 Windows Electron checks for independent QA, using a disposable settings profile:
 
-1. At 720×480, use the keyboard to select both modes and reach the first and last
+1. At both 1024×720 and 720×480, use the keyboard to select both modes and reach the first and last
    faders. Check horizontal scrolling and full labels, including 1.25 and 3.15 kHz.
 2. Load Rock and a saved ten-value preset in both modes. Edit narrow bands, switch
    down and back up, then save in thirty-band mode and check the visible warning.
@@ -57,6 +57,16 @@ Windows Electron checks for independent QA, using a disposable settings profile:
    rendered faders and check that capture is reused. Confirm the audio controls persist.
 5. Inject a filter-allocation or routing failure in a development session: the selected
    mode and working audio path must survive, with an error visible and retry succeeding.
+6. Check the Glass Console's translucent panel layers, legibility and scrolling in
+   both modes at both window sizes. Measure 24px button heights, 140px EQ tracks,
+   and visible 18×8px fader handles after rotation. Confirm controls do not overlap.
+7. Tab to Bypass EQ, Low-cut, High-cut and Mono. Each displayed toggle track must
+   show a focus ring and Space must change its checked state, including after mode
+   switching. Confirm exactly one `#app` remains throughout.
+8. Save a trimmed preset name, reject blank names, load it and use Reset Flat in
+   both modes. Reset must zero every fader and displayed gain while retaining
+   master volume, Q, cut filters, mono and bypass. Check that both meter fills
+   stay anchored at the bottom and grow upward as levels increase.
 
 Synthetic-input and mock checks do not establish real-device audio quality, absence
 of audible switching transients, or packaged-app behavior. CI and independent QA must

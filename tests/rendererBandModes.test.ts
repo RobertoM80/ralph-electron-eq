@@ -1,4 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/dom";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { DEFAULT_EQ_SETTINGS, type EqSettings } from "../src/shared/eqSettings";
 import { DEFAULT_EQ_FREQUENCIES, THIRTY_BAND_FREQUENCIES } from "../src/renderer/audio/eq";
 import { resampleGains } from "../src/renderer/audio/presets";
@@ -25,7 +27,11 @@ async function mount(
   waitForSettings = true
 ) {
   jest.resetModules();
-  document.body.innerHTML = '<div id="app"></div>';
+  const shell = new DOMParser().parseFromString(
+    readFileSync(path.join(__dirname, "../src/renderer/index.html"), "utf8"),
+    "text/html"
+  );
+  document.body.innerHTML = shell.body.innerHTML;
   const save = jest.fn().mockResolvedValue(undefined);
   const get = jest.fn(typeof stored === "function" ? stored : () => stored);
   Object.defineProperty(window, "ralph", {
@@ -76,11 +82,16 @@ describe("renderer band modes and persisted settings", () => {
 
   it("renders labelled 10/30 controls, exact labels and contiguous faders with fresh handlers and plotting", async () => {
     const save = await mount();
+    const ids = () => Array.from(document.querySelectorAll("[id]"), (element) => element.id).sort();
+    const baselineIds = ids();
+    expect(document.querySelectorAll('[id="app"]')).toHaveLength(1);
     expect(sliders()).toHaveLength(10);
     expect(screen.getByLabelText("32Hz gain")).toHaveAttribute("data-band", "0");
     const removed = sliders()[0];
     responseContext.arc.mockClear();
     selectMode(30);
+    expect(ids()).toEqual(baselineIds);
+    expect(document.querySelectorAll('[id="app"]')).toHaveLength(1);
     expect(screen.getByLabelText("EQ bands")).toHaveValue("30");
     expect(sliders()).toHaveLength(30);
     expect(sliders().map((slider) => slider.dataset.band)).toEqual(
@@ -100,9 +111,132 @@ describe("renderer band modes and persisted settings", () => {
     fireEvent.keyDown(sliders()[29], { key: "ArrowDown" });
     expect(lastSaved(save).gains[29]).toBe(4);
     selectMode(10);
+    expect(ids()).toEqual(baselineIds);
+    expect(document.querySelectorAll('[id="app"]')).toHaveLength(1);
     expect(sliders()).toHaveLength(10);
     expect(screen.getByLabelText("32Hz gain")).toBeEnabled();
     expect(sliders()[9]).toHaveAttribute("data-band", "9");
+  });
+
+  it.each([10, 30] as const)(
+    "saves trimmed names, rejects blank names and resets all %i bands",
+    async (bandCount) => {
+      const save = await mount(
+        Promise.resolve({
+          ...DEFAULT_EQ_SETTINGS,
+          bandCount,
+          masterDb: -6,
+          qValue: 2.2,
+          lowCutEnabled: true,
+          lowCutHz: 95,
+          highCutEnabled: true,
+          highCutHz: 12500,
+          stereoMode: "mono"
+        })
+      );
+      fireEvent.input(sliders()[0], { target: { value: "4" } });
+      fireEvent.input(sliders()[bandCount - 1], { target: { value: "-3" } });
+      const gains = sliders().map((slider) => Number(slider.value));
+      fireEvent.input(screen.getByLabelText("Preset name"), { target: { value: "  My mix  " } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      const savedGains =
+        bandCount === 10
+          ? gains
+          : resampleGains(gains, THIRTY_BAND_FREQUENCIES, DEFAULT_EQ_FREQUENCIES);
+      expect(lastSaved(save).customPresets).toEqual({ "My mix": savedGains });
+      expect(screen.getByRole("option", { name: "My mix" })).toHaveValue("My mix");
+      const writes = save.mock.calls.length;
+      for (const value of ["", "   "]) {
+        fireEvent.input(screen.getByLabelText("Preset name"), { target: { value } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect(save).toHaveBeenCalledTimes(writes);
+        expect(lastSaved(save).customPresets).toEqual({ "My mix": savedGains });
+      }
+      fireEvent.click(screen.getByRole("checkbox", { name: "Bypass EQ" }));
+      const beforeReset = lastSaved(save);
+      fireEvent.click(screen.getByRole("button", { name: "Reset Flat" }));
+      expect(sliders().map((slider) => Number(slider.value))).toEqual(new Array(bandCount).fill(0));
+      expect(
+        Array.from(document.querySelectorAll(".eq-band__value"), (label) => label.textContent)
+      ).toEqual(new Array(bandCount).fill("0 dB"));
+      expect(lastSaved(save)).toEqual({
+        ...beforeReset,
+        gains: new Array(bandCount).fill(0),
+        selectedPreset: "Flat"
+      });
+      expect(screen.getByLabelText("Master volume")).toHaveValue("-6");
+      expect(screen.getByRole("slider", { name: /^Parametric Q/ })).toHaveValue("2.2");
+      expect(screen.getByLabelText("Low-cut frequency")).toHaveValue("95");
+      expect(screen.getByLabelText("High-cut frequency")).toHaveValue("12500");
+      for (const toggle of screen.getAllByRole("checkbox")) expect(toggle).toBeChecked();
+      expect(sliders().every((slider) => slider.disabled)).toBe(true);
+      fireEvent.change(screen.getByLabelText("Load preset"), { target: { value: "My mix" } });
+      fireEvent.click(screen.getByRole("button", { name: "Load" }));
+      expect(lastSaved(save).gains).toEqual(
+        bandCount === 10
+          ? savedGains
+          : resampleGains(savedGains, DEFAULT_EQ_FREQUENCIES, THIRTY_BAND_FREQUENCIES)
+      );
+    }
+  );
+
+  it("fills both meters upward with bounded heights while preserving peak readings", async () => {
+    const frames: FrameRequestCallback[] = [];
+    jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    let input = 0;
+    let output = 0;
+    jest.spyOn(TestAudioNode.prototype, "getFloatTimeDomainData").mockImplementation(function (
+      this: TestAudioNode,
+      array
+    ) {
+      array.fill(this === TestAudioContext.instances[0].analysers[0] ? input : output);
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Start Audio Engine" }));
+    await waitFor(() => expect(screen.getByText("Audio engine running.")).toBeVisible());
+    for (const [inputLevel, outputLevel, inputHeight, outputHeight, inputDb, outputDb] of [
+      [0, 0, "0%", "0%", "-inf dB", "-inf dB"],
+      [0.25, 0.5, "35%", "70%", "-12.0 dB", "-6.0 dB"],
+      [1, 1, "100%", "100%", "0.0 dB", "0.0 dB"]
+    ] as const) {
+      input = inputLevel;
+      output = outputLevel;
+      frames.splice(0).forEach((frame) => frame(0));
+      expect(document.getElementById("input-meter")).toHaveStyle({ height: inputHeight });
+      expect(document.getElementById("output-meter")).toHaveStyle({ height: outputHeight });
+      expect(document.getElementById("input-meter-value")).toHaveTextContent(inputDb);
+      expect(document.getElementById("output-meter-value")).toHaveTextContent(outputDb);
+    }
+  });
+
+  it("retains labelled native toggle bindings after switching modes", async () => {
+    const save = await mount();
+    for (const count of [10, 30, 10]) {
+      selectMode(count);
+      for (const name of ["Bypass EQ", "Low-cut enabled", "High-cut enabled", "Mono"]) {
+        const toggle = screen.getByRole("checkbox", { name });
+        expect(toggle).toBeEnabled();
+        expect(toggle).not.toHaveAttribute("tabindex", "-1");
+        fireEvent.click(toggle);
+        expect(toggle).toBeChecked();
+      }
+      expect(lastSaved(save)).toMatchObject({
+        bypassed: true,
+        lowCutEnabled: true,
+        highCutEnabled: true,
+        stereoMode: "mono"
+      });
+      for (const toggle of screen.getAllByRole("checkbox")) fireEvent.click(toggle);
+      expect(lastSaved(save)).toMatchObject({
+        bypassed: false,
+        lowCutEnabled: false,
+        highCutEnabled: false,
+        stereoMode: "stereo"
+      });
+    }
   });
 
   it("loads built-in and saved presets by frequency and saves only ten sampled values with a warning", async () => {
