@@ -268,12 +268,12 @@ if (root) {
     const render = () => {
       if (inputAnalyser && inputMeter && inputMeterValue) {
         const reading = sampleMeter(inputAnalyser);
-        inputMeter.style.width = `${Math.min(100, reading.rms * 140)}%`;
+        inputMeter.style.height = `${Math.min(100, reading.rms * 140)}%`;
         inputMeterValue.textContent = dbFromLinear(reading.peak);
       }
       if (outputAnalyser && outputMeter && outputMeterValue) {
         const reading = sampleMeter(outputAnalyser);
-        outputMeter.style.width = `${Math.min(100, reading.rms * 140)}%`;
+        outputMeter.style.height = `${Math.min(100, reading.rms * 140)}%`;
         outputMeterValue.textContent = dbFromLinear(reading.peak);
       }
       window.requestAnimationFrame(render);

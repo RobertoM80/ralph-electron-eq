@@ -1,4 +1,4 @@
-import { DEFAULT_EQ_FREQUENCIES } from "../src/renderer/audio/eq";
+import { DEFAULT_EQ_FREQUENCIES, getEqFrequencies } from "../src/renderer/audio/eq";
 import {
   DEFAULT_PRESET_LABELS,
   formatFrequencyLabel,
@@ -16,9 +16,7 @@ describe("ui layout helpers", () => {
   });
 
   it("renders exactly the ten baseline EQ bands and labels", () => {
-    expect(DEFAULT_EQ_FREQUENCIES).toEqual([
-      32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000
-    ]);
+    expect(DEFAULT_EQ_FREQUENCIES).toEqual([32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]);
     const html = renderEqSliders(DEFAULT_EQ_FREQUENCIES);
     expect(html.match(/class="eq-band__slider"/g)).toHaveLength(10);
     expect(html).toContain('data-band="0"');
@@ -35,9 +33,9 @@ describe("ui layout helpers", () => {
     });
   });
 
-  it("renders the full app layout with expected anchors", () => {
+  it.each([10, 30] as const)("renders the %i-band Glass Console with expected anchors", (count) => {
     const html = renderAppLayout({
-      frequencies: DEFAULT_EQ_FREQUENCIES,
+      frequencies: getEqFrequencies(count),
       presets: DEFAULT_PRESET_LABELS
     });
     expect(html).toContain('id="audio-input"');
@@ -51,5 +49,8 @@ describe("ui layout helpers", () => {
     expect(html).toContain('id="preset-select"');
     expect(html).toContain('id="load-preset"');
     expect(html).toContain('id="reset-flat"');
+    expect(html.match(/class="eq-band__slider"/g)).toHaveLength(count);
+    expect(html).toContain(`<option value="${count}" selected>`);
+    expect(html).not.toContain('id="app"');
   });
 });
