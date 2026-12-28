@@ -3,12 +3,7 @@ import { DEFAULT_PRESETS } from "../audio/presets";
 export const DEFAULT_PRESET_LABELS = DEFAULT_PRESETS.map((preset) => preset.name);
 
 export function formatFrequencyLabel(frequency: number): string {
-  if (frequency >= 1000) {
-    const value = frequency / 1000;
-    const label = Number.isInteger(value) ? value.toString() : value.toFixed(1);
-    return `${label}kHz`;
-  }
-  return `${frequency}Hz`;
+  return frequency >= 1000 ? `${Number((frequency / 1000).toFixed(2))}kHz` : `${frequency}Hz`;
 }
 
 export function renderEqSliders(frequencies: number[]): string {
@@ -16,21 +11,19 @@ export function renderEqSliders(frequencies: number[]): string {
     .map((frequency, index) => {
       const label = formatFrequencyLabel(frequency);
       return `
-        <div class="eq-band" style="--band-index: ${index};">
-          <span class="eq-band__label">${label}</span>
-          <div class="eq-band__track">
-            <input
-              class="eq-band__slider"
-              type="range"
-              min="-12"
-              max="12"
-              step="1"
-              value="0"
-              data-band="${index}"
-              aria-label="${label} gain"
-            />
-          </div>
-          <span class="eq-band__value">0 dB</span>
+        <div class="eq-band">
+          <span class="eq-band__value">0.0</span>
+          <input
+            class="eq-band__slider"
+            type="range"
+            min="-12"
+            max="12"
+            step="0.1"
+            value="0"
+            data-band="${index}"
+            aria-label="${label} gain"
+          />
+          <span class="eq-band__label" aria-hidden="true">${label.replace("Hz", "")}</span>
         </div>
       `;
     })
@@ -41,804 +34,408 @@ export function renderPresetButtons(presets: string[]): string {
   return presets
     .map(
       (preset) =>
-        `<button class="preset-button" type="button" data-preset="${preset}">${preset}</button>`
+        `<button class="preset-button" type="button" data-preset="${preset}" aria-pressed="false">${preset}</button>`
     )
     .join("");
 }
 
-export function renderAppLayout(options: { frequencies: number[]; presets: string[] }): string {
-  const sliders = renderEqSliders(options.frequencies);
-  const presets = renderPresetButtons(options.presets);
-
-  return `
-    <style>
-      :root {
-        color-scheme: dark;
-        --ink: #e6edf6;
-        --muted: #9aa4b4;
-        --panel: #131a23;
-        --panel-strong: #1a2431;
-        --accent: #ff8a3d;
-        --accent-2: #2dd4bf;
-        --line: rgba(255, 255, 255, 0.08);
-        --track: #243241;
-        --shadow: 0 24px 50px rgba(6, 10, 16, 0.6);
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        margin: 0;
-        font-family: "Avenir Next", "Futura", "Trebuchet MS", sans-serif;
-        color: var(--ink);
-        background:
-          radial-gradient(circle at top left, rgba(255, 138, 61, 0.18), transparent 55%),
-          radial-gradient(circle at 75% 15%, rgba(45, 212, 191, 0.14), transparent 50%),
-          radial-gradient(circle at 20% 80%, rgba(59, 130, 246, 0.12), transparent 45%),
-          linear-gradient(160deg, #0a0f16 0%, #101925 55%, #0d121b 100%);
-      }
-
-      #app {
-        min-height: 100vh;
-      }
-
-      .app {
-        padding: 32px 24px 48px;
-      }
-
-      .app__shell {
-        max-width: 1200px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 28px;
-      }
-
-      .app__header {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 16px;
-        flex-wrap: wrap;
-      }
-
-      .app__title {
-        margin: 0 0 6px;
-        font-size: clamp(26px, 3vw, 38px);
-        letter-spacing: 0.6px;
-      }
-
-      .app__subtitle {
-        margin: 0;
-        color: var(--muted);
-      }
-
-      .app__badge {
-        padding: 8px 14px;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        background: rgba(251, 247, 241, 0.8);
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 1.6px;
-        color: var(--accent);
-      }
-
-      .app__grid {
-        display: grid;
-        grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-        gap: 24px;
-      }
-
-      .panel {
-        background: var(--panel);
-        border-radius: 18px;
-        padding: 24px;
-        box-shadow: var(--shadow);
-        border: 1px solid var(--line);
-      }
-
-      .panel__title {
-        margin: 0 0 10px;
-        font-size: 18px;
-        letter-spacing: 0.4px;
-      }
-
-      .panel__subtitle {
-        margin: 0 0 18px;
-        color: var(--muted);
-        font-size: 14px;
-      }
-
-      .eq-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
-        gap: 16px;
-        align-items: end;
-      }
-
-      .eq-band {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 10px;
-        padding: 12px 8px;
-        border-radius: 16px;
-        background: var(--panel-strong);
-        border: 1px solid var(--line);
-        min-height: 260px;
-        position: relative;
-        animation: rise 0.6s ease both;
-        animation-delay: calc(var(--band-index) * 40ms);
-      }
-
-      .eq-band__label {
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 1.2px;
-        color: var(--muted);
-      }
-
-      .eq-band__track {
-        height: 140px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .eq-band__slider {
-        width: 140px;
-        height: 10px;
-        appearance: none;
-        background:
-          linear-gradient(
-            90deg,
-            rgba(255, 138, 61, 0.95) 0%,
-            rgba(45, 212, 191, 0.9) var(--value, 50%),
-            var(--track) var(--value, 50%),
-            var(--track) 100%
-          );
-        border-radius: 999px;
-        transform: rotate(-90deg);
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-        transition: background 0.25s ease, box-shadow 0.25s ease;
-      }
-
-      .eq-band__slider::-webkit-slider-thumb {
-        appearance: none;
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
-        background: #f8fafc;
-        border: 2px solid var(--accent);
-        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-      }
-
-      .eq-band__slider::-moz-range-thumb {
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
-        background: #f8fafc;
-        border: 2px solid var(--accent);
-        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-      }
-
-      .eq-band__slider:active::-webkit-slider-thumb,
-      .eq-band__slider:focus-visible::-webkit-slider-thumb {
-        transform: scale(1.08);
-        box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
-      }
-
-      .eq-band__slider:active::-moz-range-thumb,
-      .eq-band__slider:focus-visible::-moz-range-thumb {
-        transform: scale(1.08);
-        box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
-      }
-
-      .eq-band__value {
-        font-size: 12px;
-        color: var(--muted);
-      }
-
-      .preset-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-top: 18px;
-      }
-
-      .preset-manager {
-        display: grid;
-        grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) auto auto;
-        gap: 10px;
-        align-items: center;
-        margin-top: 16px;
-      }
-
-      .preset-manager label {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        font-size: 12px;
-        color: var(--muted);
-      }
-
-      .preset-manager input,
-      .preset-manager select,
-      .preset-manager button {
-        padding: 10px 12px;
-        border-radius: 12px;
-        border: 1px solid var(--line);
-        font-family: inherit;
-        color: var(--ink);
-        background: rgba(255, 255, 255, 0.04);
-      }
-
-      .preset-manager button {
-        cursor: pointer;
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-      }
-
-      .preset-manager button:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
-      }
-
-      .preset-manager button[data-variant="primary"] {
-        background: var(--accent);
-        border-color: transparent;
-      }
-
-      .preset-manager button[data-variant="ghost"] {
-        background: rgba(45, 212, 191, 0.18);
-        border-color: rgba(45, 212, 191, 0.4);
-        color: #d1fae5;
-      }
-
-      .preset-button {
-        border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.04);
-        color: var(--ink);
-        padding: 8px 14px;
-        border-radius: 999px;
-        font-size: 13px;
-        cursor: pointer;
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-      }
-
-      .preset-button:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
-      }
-
-      .io-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-      }
-
-      .io-grid label {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        font-size: 13px;
-        color: var(--muted);
-      }
-
-      .io-grid select,
-      .io-grid button {
-        padding: 10px 12px;
-        border-radius: 12px;
-        border: 1px solid var(--line);
-        font-family: inherit;
-      }
-
-      .io-grid button {
-        background: var(--accent-2);
-        color: #ffffff;
-        border: none;
-        cursor: pointer;
-      }
-
-      .io-grid button[data-variant="primary"] {
-        background: var(--accent);
-      }
-
-      .status-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        margin-top: 14px;
-        font-size: 13px;
-      }
-
-      .status-pill {
-        padding: 6px 12px;
-        border-radius: 999px;
-        background: rgba(45, 212, 191, 0.15);
-        color: var(--accent-2);
-      }
-
-      .status-pill--muted {
-        background: rgba(148, 163, 184, 0.14);
-        color: var(--muted);
-      }
-
-      .visualizer {
-        margin-top: 16px;
-        background: #0f1a24;
-        border-radius: 16px;
-        padding: 14px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-      }
-
-      .visualizer canvas {
-        width: 100%;
-        height: 180px;
-        display: block;
-      }
-
-      .response-card {
-        margin-bottom: 20px;
-        padding: 18px;
-        border-radius: 16px;
-        background: rgba(15, 23, 32, 0.6);
-        border: 1px solid var(--line);
-      }
-
-      .advanced-card {
-        margin-bottom: 20px;
-        padding: 18px;
-        border-radius: 16px;
-        background: rgba(19, 26, 35, 0.7);
-        border: 1px solid var(--line);
-      }
-
-      .advanced-title {
-        margin: 0 0 12px;
-        font-size: 15px;
-        letter-spacing: 0.4px;
-      }
-
-      .advanced-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 14px;
-      }
-
-      .advanced-control {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        font-size: 12px;
-        color: var(--muted);
-      }
-
-      .advanced-control input[type="range"] {
-        width: 100%;
-        height: 6px;
-        appearance: none;
-        background: linear-gradient(90deg, rgba(255, 138, 61, 0.8), rgba(45, 212, 191, 0.8));
-        border-radius: 999px;
-      }
-
-      .advanced-value {
-        font-size: 12px;
-        color: var(--ink);
-      }
-
-      .filter-row {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        padding: 12px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid var(--line);
-      }
-
-      .filter-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-
-      .filter-title {
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        color: var(--muted);
-      }
-
-      .meter-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-        margin-top: 14px;
-      }
-
-      .meter {
-        padding: 12px;
-        border-radius: 12px;
-        border: 1px solid var(--line);
-        background: rgba(15, 23, 32, 0.7);
-      }
-
-      .meter-label {
-        font-size: 12px;
-        color: var(--muted);
-        margin-bottom: 6px;
-      }
-
-      .meter-track {
-        position: relative;
-        height: 8px;
-        border-radius: 999px;
-        background: #1f2a38;
-        overflow: hidden;
-      }
-
-      .meter-fill {
-        position: absolute;
-        inset: 0;
-        width: 0%;
-        background: linear-gradient(90deg, #22c55e, #f59e0b, #ef4444);
-        transition: width 0.1s ease;
-      }
-
-      .meter-value {
-        margin-top: 6px;
-        font-size: 12px;
-        color: var(--ink);
-      }
-
-      .response-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        margin-bottom: 12px;
-      }
-
-      .response-title {
-        margin: 0;
-        font-size: 15px;
-        letter-spacing: 0.4px;
-      }
-
-      .response-graph {
-        background: #0b121a;
-        border-radius: 14px;
-        padding: 12px;
-        border: 1px solid rgba(255, 255, 255, 0.06);
-      }
-
-      .response-graph canvas {
-        width: 100%;
-        height: 160px;
-        display: block;
-      }
-
-      .master-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        gap: 14px;
-        align-items: center;
-        margin-top: 16px;
-      }
-
-      .master-control {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        font-size: 13px;
-        color: var(--muted);
-      }
-
-      .master-slider {
-        width: 100%;
-        height: 8px;
-        appearance: none;
-        background:
-          linear-gradient(
-            90deg,
-            rgba(255, 138, 61, 0.9) 0%,
-            rgba(45, 212, 191, 0.9) var(--value, 50%),
-            var(--track) var(--value, 50%),
-            var(--track) 100%
-          );
-        border-radius: 999px;
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-        transition: background 0.25s ease;
-      }
-
-      .master-slider::-webkit-slider-thumb {
-        appearance: none;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: #f8fafc;
-        border: 2px solid var(--accent-2);
-        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-      }
-
-      .master-slider::-moz-range-thumb {
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: #f8fafc;
-        border: 2px solid var(--accent-2);
-        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-      }
-
-      .master-slider:focus-visible::-webkit-slider-thumb,
-      .master-slider:active::-webkit-slider-thumb {
-        transform: scale(1.08);
-      }
-
-      .master-slider:focus-visible::-moz-range-thumb,
-      .master-slider:active::-moz-range-thumb {
-        transform: scale(1.08);
-      }
-
-      .master-value {
-        font-size: 13px;
-        color: var(--muted);
-        white-space: nowrap;
-      }
-
-      .toggle {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 13px;
-        color: var(--muted);
-        cursor: pointer;
-        position: relative;
-      }
-
-      .toggle input {
-        position: absolute;
-        opacity: 0;
-        width: 1px;
-        height: 1px;
-      }
-
-      .toggle__track {
-        position: relative;
-        width: 44px;
-        height: 24px;
-        border-radius: 999px;
-        background: var(--track);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        transition: background 0.2s ease;
-      }
-
-      .toggle__track::after {
-        content: "";
-        position: absolute;
-        top: 3px;
-        left: 4px;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: #f8fafc;
-        transition: transform 0.2s ease;
-      }
-
-      .toggle input:checked + .toggle__track {
-        background: rgba(45, 212, 191, 0.35);
-      }
-
-      .toggle input:checked + .toggle__track::after {
-        transform: translateX(18px);
-      }
-
-      .eq-band__slider:disabled,
-      .master-slider:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-      }
-
-      @keyframes rise {
-        from {
-          opacity: 0;
-          transform: translateY(10px);
-        }
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-
-      @media (max-width: 960px) {
-        .app__grid {
-          grid-template-columns: 1fr;
-        }
-
-        .preset-manager {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      @media (max-width: 640px) {
-        .app {
-          padding: 24px 16px 36px;
-        }
-
-        .io-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-    </style>
-    <main class="app">
-      <div class="app__shell">
-        <header class="app__header">
-          <div>
-            <h1 class="app__title">Ralph EQ Studio</h1>
-            <p class="app__subtitle">Shape the mix with a live, ten-band equalizer.</p>
-          </div>
-          <span class="app__badge">Studio Prototype</span>
-        </header>
-        <section class="app__grid">
-          <section class="panel">
-            <h2 class="panel__title">Equalizer Bands</h2>
-            <p class="panel__subtitle">Dial in sculpted boosts and cuts across the spectrum.</p>
-            <div class="response-card">
-              <div class="response-header">
-                <h3 class="response-title">Frequency Response</h3>
-                <span id="bypass-status" class="status-pill status-pill--muted">EQ Active</span>
-              </div>
-              <div class="response-graph">
-                <canvas id="freq-response" width="760" height="160"></canvas>
-              </div>
-              <div class="master-row">
-                <label class="master-control">
-                  Master volume
-                  <input
-                    id="master-volume"
-                    class="master-slider"
-                    type="range"
-                    min="-24"
-                    max="6"
-                    step="1"
-                    value="0"
-                    aria-label="Master volume"
-                  />
-                </label>
-                <label class="toggle">
-                  <input id="bypass-toggle" type="checkbox" />
-                  <span class="toggle__track" aria-hidden="true"></span>
-                  <span class="toggle__label">Bypass EQ</span>
-                </label>
-                <span id="master-value" class="master-value">0 dB</span>
-              </div>
-            </div>
-            <div class="advanced-card">
-              <h3 class="advanced-title">Advanced Controls</h3>
-              <div class="advanced-grid">
-                <label class="advanced-control">
-                  Parametric Q
-                  <input
-                    id="q-factor"
-                    type="range"
-                    min="0.3"
-                    max="5"
-                    step="0.1"
-                    value="1"
-                  />
-                  <span id="q-value" class="advanced-value">1.0</span>
-                </label>
-                <div class="filter-row">
-                  <div class="filter-header">
-                    <span class="filter-title">Low-cut</span>
-                    <label class="toggle">
-                      <input id="low-cut-toggle" type="checkbox" />
-                      <span class="toggle__track" aria-hidden="true"></span>
-                      <span class="toggle__label">Enable</span>
-                    </label>
-                  </div>
-                  <input
-                    id="low-cut-frequency"
-                    type="range"
-                    min="20"
-                    max="200"
-                    step="5"
-                    value="80"
-                  />
-                  <span id="low-cut-value" class="advanced-value">80 Hz</span>
-                </div>
-                <div class="filter-row">
-                  <div class="filter-header">
-                    <span class="filter-title">High-cut</span>
-                    <label class="toggle">
-                      <input id="high-cut-toggle" type="checkbox" />
-                      <span class="toggle__track" aria-hidden="true"></span>
-                      <span class="toggle__label">Enable</span>
-                    </label>
-                  </div>
-                  <input
-                    id="high-cut-frequency"
-                    type="range"
-                    min="2000"
-                    max="20000"
-                    step="250"
-                    value="16000"
-                  />
-                  <span id="high-cut-value" class="advanced-value">16 kHz</span>
-                </div>
-                <div class="advanced-control">
-                  <span>Stereo / Mono</span>
-                  <label class="toggle">
-                    <input id="mono-toggle" type="checkbox" />
-                    <span class="toggle__track" aria-hidden="true"></span>
-                    <span class="toggle__label">Mono</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-            <div class="eq-grid">${sliders}</div>
-            <div class="preset-manager" aria-label="Preset manager">
-              <label>
-                Preset name
-                <input id="preset-name" type="text" placeholder="Name" />
-              </label>
-              <button id="save-preset" type="button" data-variant="primary">Save</button>
-              <label>
-                Load preset
-                <select id="preset-select"></select>
-              </label>
-              <button id="load-preset" type="button">Load</button>
-              <button id="reset-flat" type="button" data-variant="ghost">Reset Flat</button>
-            </div>
-            <div class="preset-row" aria-label="Preset buttons">${presets}</div>
-          </section>
-          <section class="panel">
-            <h2 class="panel__title">Input + Monitor</h2>
-            <p class="panel__subtitle">Choose an input, then start the audio engine.</p>
-            <div class="io-grid">
-              <label>
-                Input source
-                <select id="audio-input"></select>
-              </label>
-              <button id="refresh-inputs" type="button">Refresh Inputs</button>
-              <button id="start-audio" type="button" data-variant="primary">Start Audio Engine</button>
-            </div>
-            <div class="status-row">
-              <span id="audio-status" class="status-pill">Audio engine idle.</span>
-              <span id="audio-output" style="color: var(--muted);">Output: Default system device</span>
-            </div>
-            <div class="meter-grid">
-              <div class="meter">
-                <div class="meter-label">Input meter</div>
-                <div class="meter-track">
-                  <div id="input-meter" class="meter-fill"></div>
-                </div>
-                <div id="input-meter-value" class="meter-value">-inf dB</div>
-              </div>
-              <div class="meter">
-                <div class="meter-label">Output meter</div>
-                <div class="meter-track">
-                  <div id="output-meter" class="meter-fill"></div>
-                </div>
-                <div id="output-meter-value" class="meter-value">-inf dB</div>
-              </div>
-            </div>
-            <div class="visualizer">
-              <canvas id="audio-visualizer" width="840" height="180"></canvas>
-            </div>
-          </section>
-        </section>
+const renderMeter = (id: string, label: string) => `
+  <div class="meter" aria-hidden="true">
+    <div class="meter__body">
+      <div class="meter__bar" id="${id}-meter-l"></div>
+      <div class="meter__bar" id="${id}-meter-r"></div>
+      <div class="meter__scale">
+        <span>0</span><span>-12</span><span>-24</span><span>-36</span><span>-48</span><span>-60</span>
       </div>
+    </div>
+    <span>${label}</span>
+  </div>
+`;
+
+const STYLES = `
+  :root {
+    color-scheme: dark;
+    --chassis: #c9cbcc;
+    --chassis-edge: #8b8e90;
+    --chassis-ink: #26282a;
+    --panel: #2b2d2e;
+    --panel-line: #55585a;
+    --panel-ink: #e2e4e5;
+    --display: #0a0c10;
+    --display-ink: #a4abb3;
+    --accent: #ffb400;
+    --focus: #0067c0;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  body {
+    margin: 0;
+    background: var(--panel);
+    color: var(--panel-ink);
+    font: 13px/1.3 "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+  }
+
+  .app {
+    height: 100vh;
+    min-width: 920px;
+    min-height: 480px;
+    display: grid;
+    grid-template-rows: 50px minmax(120px, 2fr) auto minmax(200px, 3fr) auto;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 8px 14px;
+  }
+
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .push-right {
+    margin-left: auto;
+  }
+
+  .wordmark {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+
+  .status {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .status--error {
+    color: #ffb3a8;
+  }
+
+  button,
+  select,
+  input[type="text"] {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid #6d7173;
+    border-radius: 3px;
+    background: #3d4042;
+    color: #fff;
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled) {
+    background: #505456;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .start {
+    min-width: 96px;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #1b1300;
+    font-weight: 600;
+  }
+
+  .start:hover:not(:disabled) {
+    background: #ffc53d;
+  }
+
+  .start[data-running="true"] {
+    background: transparent;
+    color: var(--accent);
+  }
+
+  #audio-input {
+    width: 190px;
+  }
+
+  #preset-select {
+    width: 140px;
+  }
+
+  #preset-name {
+    width: 130px;
+    user-select: text;
+  }
+
+  :focus-visible {
+    outline: 2px solid #6cc1ff;
+    outline-offset: 2px;
+  }
+
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .toggle input {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    border: 2px solid #8d9294;
+    border-radius: 50%;
+    background: #141617;
+    cursor: pointer;
+  }
+
+  .toggle input:checked {
+    border-color: #d8ffd8;
+    background: #21d321;
+  }
+
+  .display {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    min-height: 0;
+    background: var(--display);
+    color: var(--display-ink);
+  }
+
+  .response {
+    position: relative;
+    min-width: 0;
+  }
+
+  .response canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .meter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 10px 12px 6px;
+    font-size: 11px;
+  }
+
+  .meter__body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 3px;
+  }
+
+  .meter__bar {
+    position: relative;
+    width: 9px;
+    background: #1c2025;
+  }
+
+  .meter__bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, #1fbf4a 0 70%, #e8c62a 80% 90%, #f0402c 95%);
+    clip-path: inset(calc(100% - var(--level, 0%)) 0 0 0);
+  }
+
+  .meter__scale {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    margin-left: 3px;
+    line-height: 1;
+    text-align: right;
+  }
+
+  .bar--presets {
+    gap: 6px;
+    background: var(--chassis);
+    color: var(--chassis-ink);
+  }
+
+  .bar--presets :focus-visible,
+  .eq-grid :focus-visible {
+    outline-color: var(--focus);
+  }
+
+  .bar--presets .group {
+    margin-left: 10px;
+  }
+
+  .bar--presets .push-right {
+    margin-left: auto;
+  }
+
+  .preset-button[aria-pressed="true"] {
+    border-color: #1b1300;
+    background: var(--accent);
+    color: #1b1300;
+  }
+
+  .eq-grid {
+    display: flex;
+    min-height: 0;
+    padding: 4px 10px 8px;
+    border-bottom: 1px solid var(--chassis-edge);
+    background: linear-gradient(#c9cbcc, #e6e8e9);
+    color: var(--chassis-ink);
+  }
+
+  .eq-band {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .eq-band__slider {
+    appearance: none;
+    flex: 1;
+    min-height: 0;
+    width: 22px;
+    margin: 0;
+    writing-mode: vertical-lr;
+    direction: rtl;
+    cursor: pointer;
+    /* the slot, and a tick at 0 dB */
+    background:
+      linear-gradient(#17191a, #17191a) center / 3px 100% no-repeat,
+      linear-gradient(#777b7d, #777b7d) center / 100% 1px no-repeat;
+  }
+
+  .eq-band__slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 22px;
+    height: 30px;
+    border: 1px solid #111;
+    border-radius: 2px;
+    background: linear-gradient(
+      #333,
+      #8a8d8f calc(50% - 2px),
+      var(--accent) calc(50% - 1px) calc(50% + 1px),
+      #8a8d8f calc(50% + 2px),
+      #333
+    );
+  }
+
+  .eq-band__slider:disabled {
+    cursor: default;
+  }
+
+  .eq-band__slider:disabled::-webkit-slider-thumb {
+    background: #8a8d8f;
+  }
+
+  .bar--controls {
+    justify-content: space-between;
+  }
+
+  .bar--controls input[type="range"] {
+    width: 84px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .readout {
+    min-width: 48px;
+    color: var(--accent);
+    text-align: right;
+  }
+
+  .readout--short {
+    min-width: 22px;
+  }
+`;
+
+export function renderAppLayout(options: { frequencies: number[]; presets: string[] }): string {
+  return `
+    <style>${STYLES}</style>
+    <main class="app">
+      <header class="bar">
+        <h1 class="wordmark">RALPH</h1>
+        <button id="start-audio" class="start" type="button">Start audio</button>
+        <div class="group">
+          <label for="audio-input">Input</label>
+          <select id="audio-input"></select>
+          <button id="refresh-inputs" type="button">Refresh</button>
+        </div>
+        <p id="audio-status" class="status" role="status"></p>
+        <label class="toggle"><input id="bypass-toggle" type="checkbox" />Bypass EQ</label>
+      </header>
+
+      <section class="display" aria-label="Levels and frequency response">
+        ${renderMeter("input", "Input")}
+        <div class="response">
+          <canvas id="freq-response" role="img" aria-label="Frequency response curve"></canvas>
+        </div>
+        ${renderMeter("output", "Output")}
+      </section>
+
+      <section class="bar bar--presets" aria-label="Presets">
+        ${renderPresetButtons(options.presets)}
+        <select id="preset-select" aria-label="Saved presets" hidden></select>
+        <button id="delete-preset" type="button" hidden>Delete preset</button>
+        <form id="preset-form" class="group push-right">
+          <label for="preset-name">Preset name</label>
+          <input id="preset-name" type="text" maxlength="40" required />
+          <button id="save-preset" type="submit">Save preset</button>
+        </form>
+      </section>
+
+      <section class="eq-grid" aria-label="Equalizer bands">
+        ${renderEqSliders(options.frequencies)}
+      </section>
+
+      <footer class="bar bar--controls">
+        <div class="group">
+          <label for="q-factor">Q</label>
+          <input id="q-factor" type="range" min="0.3" max="5" step="0.1" />
+          <span id="q-value" class="readout readout--short"></span>
+        </div>
+        <div class="group">
+          <label class="toggle"><input id="low-cut-toggle" type="checkbox" />Low cut</label>
+          <input id="low-cut-frequency" type="range" min="20" max="400" step="5" aria-label="Low cut frequency" />
+          <span id="low-cut-value" class="readout"></span>
+        </div>
+        <div class="group">
+          <label class="toggle"><input id="high-cut-toggle" type="checkbox" />High cut</label>
+          <input id="high-cut-frequency" type="range" min="2000" max="20000" step="100" aria-label="High cut frequency" />
+          <span id="high-cut-value" class="readout"></span>
+        </div>
+        <label class="toggle"><input id="mono-toggle" type="checkbox" />Mono</label>
+        <div class="group">
+          <label for="master-volume">Volume</label>
+          <input id="master-volume" type="range" min="-24" max="6" step="0.1" aria-label="Master volume" />
+          <span id="master-value" class="readout"></span>
+        </div>
+      </footer>
     </main>
   `;
 }

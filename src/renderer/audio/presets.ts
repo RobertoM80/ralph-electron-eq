@@ -3,7 +3,17 @@ export interface EqPresetDefinition {
   gains: number[];
 }
 
-export const DEFAULT_PRESETS: EqPresetDefinition[] = [
+/** Spread 10 octave gains (31.5 Hz to 16 kHz) over the 30 third-octave bands (25 Hz to 20 kHz). */
+export const expandOctaveGains = (octaves: number[]): number[] =>
+  Array.from({ length: 30 }, (_, band) => {
+    const position = Math.min(9, Math.max(0, (band - 1) / 3));
+    const low = Math.floor(position);
+    const high = Math.min(9, low + 1);
+    const gain = octaves[low] + (octaves[high] - octaves[low]) * (position - low);
+    return Math.round(gain * 10) / 10;
+  });
+
+const OCTAVE_PRESETS: EqPresetDefinition[] = [
   { name: "Flat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
   { name: "Rock", gains: [4, 3, 2, 1, 0, 1, 2, 3, 4, 5] },
   { name: "Pop", gains: [-1, 1, 3, 4, 3, 1, 0, 1, 2, 3] },
@@ -11,6 +21,11 @@ export const DEFAULT_PRESETS: EqPresetDefinition[] = [
   { name: "Vocal", gains: [-2, -1, 0, 2, 4, 4, 2, 1, 0, -1] },
   { name: "Bass", gains: [6, 5, 4, 2, 0, -1, -2, -2, -2, -3] }
 ];
+
+export const DEFAULT_PRESETS: EqPresetDefinition[] = OCTAVE_PRESETS.map(({ name, gains }) => ({
+  name,
+  gains: expandOctaveGains(gains)
+}));
 
 export const clampGain = (value: number, minDb = -12, maxDb = 12): number => {
   if (!Number.isFinite(value)) {

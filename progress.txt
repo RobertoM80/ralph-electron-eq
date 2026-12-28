@@ -69,3 +69,12 @@
 - Achieved 98.83% test coverage (far exceeding 80% requirement)
 - Fixed all linting issues and TypeScript strict mode compliance
 - Tests: npm test, bun typecheck, bun lint
+
+### Completed: 30-band redesign audit and fixes (2026-12-28)
+- Settings and saved presets were overwritten with defaults at every launch: startup no longer saves, all controls are restored
+- Presets now cover all 30 bands (they only moved the first 10); default Q is 4.3, because Q 1 stacks 30 bands to about +30 dB
+- One audio engine at a time, Start/Stop button, input released on stop, clear input errors
+- Response graph shows the real filter response; spectrum uses FFT data; meters are true left/right in dB
+- Layout fits the window without scrolling (minimum 960x600); restored preset name field; removed waveform, Load and Reset buttons (Flat preset resets)
+- Saved presets can be deleted; saving again right after brings the preset back
+- Added tests/renderer.test.ts, which loads the real renderer; removed rendererVisualization.test.ts, which only tested copies; restored the typecheck script used by CI

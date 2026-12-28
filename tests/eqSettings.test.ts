@@ -11,7 +11,7 @@ describe("eqSettings constants and types", () => {
       expect(DEFAULT_EQ_SETTINGS.gains).toEqual([]);
       expect(DEFAULT_EQ_SETTINGS.masterDb).toBe(0);
       expect(DEFAULT_EQ_SETTINGS.bypassed).toBe(false);
-      expect(DEFAULT_EQ_SETTINGS.qValue).toBe(1);
+      expect(DEFAULT_EQ_SETTINGS.qValue).toBe(4.3);
       expect(DEFAULT_EQ_SETTINGS.lowCutEnabled).toBe(false);
       expect(DEFAULT_EQ_SETTINGS.lowCutHz).toBe(80);
       expect(DEFAULT_EQ_SETTINGS.highCutEnabled).toBe(false);

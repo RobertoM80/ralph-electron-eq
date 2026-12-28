@@ -13,13 +13,15 @@ describe("ui layout helpers", () => {
     expect(formatFrequencyLabel(1000)).toBe("1kHz");
     expect(formatFrequencyLabel(1500)).toBe("1.5kHz");
     expect(formatFrequencyLabel(16000)).toBe("16kHz");
+    expect(formatFrequencyLabel(1250)).toBe("1.25kHz");
+    expect(formatFrequencyLabel(3150)).toBe("3.15kHz");
   });
 
   it("renders eq slider markup for each band", () => {
     const html = renderEqSliders(DEFAULT_EQ_FREQUENCIES);
     expect(html).toContain('data-band="0"');
-    expect(html).toContain('data-band="9"');
-    expect(html).toContain("32Hz");
+    expect(html).toContain('data-band="29"');
+    expect(html).toContain("31.5Hz");
     expect(html).toContain("1kHz");
   });
 
@@ -37,14 +39,11 @@ describe("ui layout helpers", () => {
     });
     expect(html).toContain('id="audio-input"');
     expect(html).toContain('id="start-audio"');
-    expect(html).toContain('id="audio-visualizer"');
     expect(html).toContain('id="freq-response"');
     expect(html).toContain('id="master-volume"');
     expect(html).toContain('id="bypass-toggle"');
     expect(html).toContain('id="preset-name"');
     expect(html).toContain('id="save-preset"');
     expect(html).toContain('id="preset-select"');
-    expect(html).toContain('id="load-preset"');
-    expect(html).toContain('id="reset-flat"');
   });
 });

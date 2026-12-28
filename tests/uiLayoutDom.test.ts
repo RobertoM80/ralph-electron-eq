@@ -16,8 +16,8 @@ describe("ui layout dom", () => {
 
   it("renders accessible controls for the EQ layout", () => {
     expect(screen.getByLabelText("Master volume")).toBeInTheDocument();
-    expect(screen.getByLabelText("32Hz gain")).toBeInTheDocument();
-    expect(screen.getByLabelText("Input source")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start Audio Engine" })).toBeInTheDocument();
+    expect(screen.getByLabelText("31.5Hz gain")).toBeInTheDocument();
+    expect(screen.getByLabelText("Input")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start audio" })).toBeInTheDocument();
   });
 });

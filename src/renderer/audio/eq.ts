@@ -30,7 +30,10 @@ export interface EqGraph {
   frequencies: number[];
 }
 
-export const DEFAULT_EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+export const DEFAULT_EQ_FREQUENCIES = [
+  25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600,
+  2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000
+];
 
 export function createEqualizer(
   context: AudioContextLike,
@@ -86,6 +89,21 @@ export function createEqualizer(
   highCut.connect(output);
 
   return { context, input, output, lowCut, highCut, bands, frequencies };
+}
+
+/** Combined gain in dB of the whole filter chain at each frequency. */
+export function getResponseDb(graph: EqGraph, frequencies: number[]): number[] {
+  const hz = new Float32Array(frequencies);
+  const magnitude = new Float32Array(hz.length);
+  const phase = new Float32Array(hz.length);
+  const total = new Array<number>(hz.length).fill(0);
+  [graph.lowCut, ...graph.bands, graph.highCut].forEach((filter) => {
+    (filter as unknown as BiquadFilterNode).getFrequencyResponse(hz, magnitude, phase);
+    magnitude.forEach((value, index) => {
+      total[index] += 20 * Math.log10(Math.max(value, 1e-6));
+    });
+  });
+  return total;
 }
 
 export function setBandGain(graph: EqGraph, bandIndex: number, gain: number): void {

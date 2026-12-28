@@ -1,7 +1,6 @@
 import {
   createStereoMonoRouter,
   sampleMeter,
-  sampleWaveform,
   createAnalyser,
   routeToOutput,
   listAudioInputs,
@@ -227,30 +226,6 @@ describe("sampleMeter", () => {
   });
 });
 
-describe("sampleWaveform", () => {
-  it("samples waveform data from analyser", () => {
-    const analyser = new MockAnalyserNode();
-    analyser.fftSize = 1024;
-
-    const waveform = sampleWaveform(analyser as unknown as AnalyserNode);
-
-    expect(waveform).toBeInstanceOf(Uint8Array);
-    expect(waveform.length).toBe(analyser.fftSize);
-  });
-
-  it("returns data with expected range", () => {
-    const analyser = new MockAnalyserNode();
-
-    const waveform = sampleWaveform(analyser as unknown as AnalyserNode);
-
-    // Waveform data should be in 0-255 range for Uint8Array
-    for (let i = 0; i < Math.min(10, waveform.length); i++) {
-      expect(waveform[i]).toBeGreaterThanOrEqual(0);
-      expect(waveform[i]).toBeLessThanOrEqual(255);
-    }
-  });
-});
-
 describe("createAnalyser", () => {
   it("creates an analyser with default FFT size", () => {
     const context = new MockAudioContext();
@@ -307,7 +282,14 @@ describe("requestAudioInputStream", () => {
 
     await requestAudioInputStream(mediaDevices as MediaDevices);
 
-    expect(getUserMediaSpy).toHaveBeenCalledWith({ audio: true });
+    expect(getUserMediaSpy).toHaveBeenCalledWith({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: { ideal: 2 }
+      }
+    });
   });
 
   it("requests stream with specific device ID", async () => {
@@ -318,7 +300,7 @@ describe("requestAudioInputStream", () => {
     await requestAudioInputStream(mediaDevices as MediaDevices, deviceId);
 
     expect(getUserMediaSpy).toHaveBeenCalledWith({
-      audio: { deviceId: { exact: deviceId } }
+      audio: expect.objectContaining({ deviceId: { exact: deviceId } })
     });
   });
 });

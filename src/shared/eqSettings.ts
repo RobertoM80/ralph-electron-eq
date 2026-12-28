@@ -18,7 +18,7 @@ export const DEFAULT_EQ_SETTINGS: EqSettings = {
   gains: [],
   masterDb: 0,
   bypassed: false,
-  qValue: 1,
+  qValue: 4.3, // one third-octave wide; lower values make the 30 bands overlap and stack up
   lowCutEnabled: false,
   lowCutHz: 80,
   highCutEnabled: false,

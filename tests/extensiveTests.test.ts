@@ -232,7 +232,6 @@ describe("UI Layout Integration Tests", () => {
 
     // Check for essential elements
     expect(html).toContain('id="start-audio"');
-    expect(html).toContain('id="audio-visualizer"');
     expect(html).toContain('id="freq-response"');
     expect(html).toContain('class="eq-band__slider"');
     expect(html).toContain('class="preset-button"');
@@ -276,7 +275,5 @@ describe("UI Layout Integration Tests", () => {
     expect(html).toContain('id="preset-name"');
     expect(html).toContain('id="save-preset"');
     expect(html).toContain('id="preset-select"');
-    expect(html).toContain('id="load-preset"');
-    expect(html).toContain('id="reset-flat"');
   });
 });

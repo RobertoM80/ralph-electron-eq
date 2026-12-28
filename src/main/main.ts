@@ -30,8 +30,6 @@ const createMainWindow = () => {
 };
 
 app.whenReady().then(() => {
-  createMainWindow();
-
   ipcMain.handle("eq-settings:get", () => {
     return store.get(EQ_SETTINGS_STORE_KEY);
   });
@@ -39,6 +37,8 @@ app.whenReady().then(() => {
   ipcMain.handle("eq-settings:set", (_event, settings: EqSettings) => {
     store.set(EQ_SETTINGS_STORE_KEY, settings);
   });
+
+  createMainWindow();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

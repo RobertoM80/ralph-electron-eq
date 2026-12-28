@@ -12,10 +12,16 @@ export async function requestAudioInputStream(
   mediaDevices: MediaDevices,
   deviceId?: string
 ): Promise<MediaStream> {
-  const constraints: MediaStreamConstraints = {
-    audio: deviceId ? { deviceId: { exact: deviceId } } : true
-  };
-  return mediaDevices.getUserMedia(constraints);
+  return mediaDevices.getUserMedia({
+    audio: {
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      // Browser voice processing is on by default: it gates music and folds it to mono.
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: { ideal: 2 }
+    }
+  });
 }
 
 export function routeToOutput(node: AudioNode, context: BaseAudioContext): void {
@@ -28,9 +34,23 @@ export function createAnalyser(context: BaseAudioContext, fftSize = 2048): Analy
   return analyser;
 }
 
-export function sampleWaveform(analyser: AnalyserNode): Uint8Array {
-  const buffer = new Uint8Array(analyser.fftSize);
-  analyser.getByteTimeDomainData(buffer);
+/** One analyser per channel, for a left/right level meter. */
+export function createStereoAnalysers(
+  node: AudioNode,
+  context: BaseAudioContext
+): [AnalyserNode, AnalyserNode] {
+  const splitter = context.createChannelSplitter(2);
+  const left = createAnalyser(context);
+  const right = createAnalyser(context);
+  node.connect(splitter);
+  splitter.connect(left, 0);
+  splitter.connect(right, 1);
+  return [left, right];
+}
+
+export function sampleSpectrum(analyser: AnalyserNode): Uint8Array {
+  const buffer = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(buffer);
   return buffer;
 }
 

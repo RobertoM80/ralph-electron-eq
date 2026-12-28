@@ -1,6 +1,7 @@
 import {
   createEqualizer,
   DEFAULT_EQ_FREQUENCIES,
+  getResponseDb,
   setAllBandQ,
   setBandGain,
   setHighCut,
@@ -15,16 +16,44 @@ import {
 } from "./audio/presets";
 import {
   createAnalyser,
+  createStereoAnalysers,
   createStereoMonoRouter,
   ensureAudioPermissions,
   listAudioInputs,
   requestAudioInputStream,
   routeToOutput,
   sampleMeter,
-  sampleWaveform
+  sampleSpectrum
 } from "./audio/io";
-import { DEFAULT_PRESET_LABELS, renderAppLayout } from "./ui/layout";
-import type { EqSettings } from "../shared/eqSettings";
+import { DEFAULT_PRESET_LABELS, formatFrequencyLabel, renderAppLayout } from "./ui/layout";
+import { DEFAULT_EQ_SETTINGS, type EqSettings } from "../shared/eqSettings";
+
+type RalphApi = {
+  eqSettings: {
+    get: () => Promise<EqSettings>;
+    set: (settings: EqSettings) => Promise<void>;
+  };
+};
+
+type AudioEngine = {
+  context: AudioContext;
+  stream: MediaStream;
+  eq: EqGraph;
+  master: GainNode;
+  router: ReturnType<typeof createStereoMonoRouter>;
+  spectrum: AnalyserNode;
+  meters: Array<{ bar: HTMLElement; analyser: AnalyserNode }>;
+};
+
+const IDLE_HINT = "Use headphones with a microphone, or the speakers will feed back.";
+const BAND_COUNT = DEFAULT_EQ_FREQUENCIES.length;
+const CURVE_FREQUENCIES = Array.from({ length: 300 }, (_, i) => 20 * Math.pow(1000, i / 299));
+const GRAPH_DB = 18;
+const METER_FLOOR_DB = -60;
+
+const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const dbToGain = (db: number) => Math.pow(10, db / 20);
+const formatSigned = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
 
 const root = document.getElementById("app");
 
@@ -34,653 +63,437 @@ if (root) {
     presets: DEFAULT_PRESET_LABELS
   });
 
-  const startButton = document.getElementById("start-audio") as HTMLButtonElement | null;
-  const refreshButton = document.getElementById("refresh-inputs") as HTMLButtonElement | null;
-  const statusText = document.getElementById("audio-status");
-  const outputText = document.getElementById("audio-output");
-  const inputSelect = document.getElementById("audio-input") as HTMLSelectElement | null;
-  const canvas = document.getElementById("audio-visualizer") as HTMLCanvasElement | null;
-  const responseCanvas = document.getElementById("freq-response") as HTMLCanvasElement | null;
-  const eqSliders = Array.from(document.querySelectorAll<HTMLInputElement>(".eq-band__slider"));
-  const eqValueLabels = Array.from(document.querySelectorAll<HTMLElement>(".eq-band__value"));
-  const masterSlider = document.getElementById("master-volume") as HTMLInputElement | null;
-  const masterValue = document.getElementById("master-value");
-  const bypassToggle = document.getElementById("bypass-toggle") as HTMLInputElement | null;
-  const bypassStatus = document.getElementById("bypass-status");
-  const presetButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".preset-button"));
-  const presetNameInput = document.getElementById("preset-name") as HTMLInputElement | null;
-  const savePresetButton = document.getElementById("save-preset") as HTMLButtonElement | null;
-  const presetSelect = document.getElementById("preset-select") as HTMLSelectElement | null;
-  const loadPresetButton = document.getElementById("load-preset") as HTMLButtonElement | null;
-  const resetFlatButton = document.getElementById("reset-flat") as HTMLButtonElement | null;
-  const qSlider = document.getElementById("q-factor") as HTMLInputElement | null;
-  const qValueLabel = document.getElementById("q-value");
-  const lowCutToggle = document.getElementById("low-cut-toggle") as HTMLInputElement | null;
-  const lowCutSlider = document.getElementById("low-cut-frequency") as HTMLInputElement | null;
-  const lowCutValue = document.getElementById("low-cut-value");
-  const highCutToggle = document.getElementById("high-cut-toggle") as HTMLInputElement | null;
-  const highCutSlider = document.getElementById("high-cut-frequency") as HTMLInputElement | null;
-  const highCutValue = document.getElementById("high-cut-value");
-  const monoToggle = document.getElementById("mono-toggle") as HTMLInputElement | null;
-  const inputMeter = document.getElementById("input-meter") as HTMLDivElement | null;
-  const outputMeter = document.getElementById("output-meter") as HTMLDivElement | null;
-  const inputMeterValue = document.getElementById("input-meter-value");
-  const outputMeterValue = document.getElementById("output-meter-value");
+  const startButton = byId<HTMLButtonElement>("start-audio");
+  const inputSelect = byId<HTMLSelectElement>("audio-input");
+  const status = byId("audio-status");
+  const canvas = byId<HTMLCanvasElement>("freq-response");
+  const sliders = Array.from(root.querySelectorAll<HTMLInputElement>(".eq-band__slider"));
+  const sliderValues = Array.from(root.querySelectorAll<HTMLElement>(".eq-band__value"));
+  const presetButtons = Array.from(root.querySelectorAll<HTMLButtonElement>(".preset-button"));
+  const presetSelect = byId<HTMLSelectElement>("preset-select");
+  const presetName = byId<HTMLInputElement>("preset-name");
+  const deletePreset = byId<HTMLButtonElement>("delete-preset");
+  const savePreset = byId<HTMLButtonElement>("save-preset");
+  const bypassToggle = byId<HTMLInputElement>("bypass-toggle");
+  const qSlider = byId<HTMLInputElement>("q-factor");
+  const lowCutToggle = byId<HTMLInputElement>("low-cut-toggle");
+  const lowCutSlider = byId<HTMLInputElement>("low-cut-frequency");
+  const highCutToggle = byId<HTMLInputElement>("high-cut-toggle");
+  const highCutSlider = byId<HTMLInputElement>("high-cut-frequency");
+  const monoToggle = byId<HTMLInputElement>("mono-toggle");
+  const masterSlider = byId<HTMLInputElement>("master-volume");
 
-  let activeEq: EqGraph | null = null;
-  let masterGain: GainNode | null = null;
-  let stereoRouter: ReturnType<typeof createStereoMonoRouter> | null = null;
-  let inputAnalyser: AnalyserNode | null = null;
-  let outputAnalyser: AnalyserNode | null = null;
-  let isBypassed = false;
-  let customPresets: Record<string, number[]> = {};
-  let selectedPreset: string | null = null;
-  let qValue = Number(qSlider?.value ?? 1);
-  let lowCutEnabled = Boolean(lowCutToggle?.checked ?? false);
-  let highCutEnabled = Boolean(highCutToggle?.checked ?? false);
-  let lowCutHz = Number(lowCutSlider?.value ?? 80);
-  let highCutHz = Number(highCutSlider?.value ?? 16000);
-  let stereoMode: "stereo" | "mono" = monoToggle?.checked ? "mono" : "stereo";
+  const settingsApi = (window as Window & { ralph?: RalphApi }).ralph?.eqSettings;
+  const builtinPresets = createPresetMap(DEFAULT_PRESETS, BAND_COUNT);
+  // Never rendered: it only computes the response curve, so the graph works before audio starts.
+  const previewEq = createEqualizer(new OfflineAudioContext(1, 1, 48000));
 
-  type RalphApi = {
-    version: string;
-    eqSettings?: {
-      get: () => Promise<EqSettings>;
-      set: (settings: EqSettings) => Promise<void>;
-    };
+  let settings: EqSettings = { ...DEFAULT_EQ_SETTINGS, gains: normalizeGains([], BAND_COUNT) };
+  let engine: AudioEngine | null = null;
+  let curve: number[] = [];
+  let bandLevels: number[] = [];
+
+  const save = () => {
+    settingsApi?.set(settings).catch((error) => console.error("Could not save settings.", error));
   };
 
-  const ralphApi = (window as Window & { ralph?: RalphApi }).ralph;
-
-  const formatDb = (value: number) => `${value > 0 ? "+" : ""}${value} dB`;
-
-  const setSliderFill = (slider: HTMLInputElement, value: number) => {
-    const min = Number(slider.min);
-    const max = Number(slider.max);
-    if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) {
-      return;
-    }
-    const percent = ((value - min) / (max - min)) * 100;
-    slider.style.setProperty("--value", `${Math.min(100, Math.max(0, percent))}%`);
+  const showStatus = (message: string, isError = false) => {
+    status.textContent = message;
+    status.classList.toggle("status--error", isError);
   };
 
-  const dbToGain = (db: number) => Math.pow(10, db / 20);
-  const dbFromLinear = (value: number) => {
-    if (value <= 0.000001) {
-      return "-inf dB";
-    }
-    const db = 20 * Math.log10(value);
-    return `${db.toFixed(1)} dB`;
-  };
+  // --- Graph ---
 
-  const bandCount = eqSliders.length;
-  const defaultPresetMap = createPresetMap(DEFAULT_PRESETS, bandCount);
-
-  const getSettingsSnapshot = (): EqSettings => {
-    return {
-      gains: normalizeGains(
-        eqSliders.map((slider) => Number(slider.value)),
-        bandCount
-      ),
-      masterDb: Number(masterSlider?.value ?? 0),
-      bypassed: isBypassed,
-      qValue,
-      lowCutEnabled,
-      lowCutHz,
-      highCutEnabled,
-      highCutHz,
-      stereoMode,
-      selectedPreset,
-      customPresets
-    };
-  };
-
-  const saveSettings = async () => {
-    if (!ralphApi?.eqSettings) {
-      return;
-    }
-    await ralphApi.eqSettings.set(getSettingsSnapshot());
-  };
-
-  const updatePresetSelectOptions = () => {
-    if (!presetSelect) {
-      return;
-    }
-    const presetNames = [
-      ...new Set([...Object.keys(customPresets), ...DEFAULT_PRESETS.map((preset) => preset.name)])
-    ];
-    presetSelect.innerHTML = "";
-    const placeholder = document.createElement("option");
-    placeholder.value = "";
-    placeholder.textContent = "Select preset";
-    presetSelect.append(placeholder);
-    presetNames.forEach((name) => {
-      const option = document.createElement("option");
-      option.value = name;
-      option.textContent = name;
-      presetSelect.append(option);
-    });
-    if (selectedPreset) {
-      presetSelect.value = selectedPreset;
-    }
-  };
-
-  const updateMaster = () => {
-    if (!masterSlider) {
-      return;
-    }
-    const value = Number(masterSlider.value);
-    setSliderFill(masterSlider, value);
-    if (masterValue) {
-      masterValue.textContent = formatDb(value);
-    }
-    if (masterGain) {
-      masterGain.gain.value = dbToGain(value);
-    }
-  };
-
-  const updateEqValues = () => {
-    eqSliders.forEach((slider, index) => {
-      const value = Number(slider.value);
-      setSliderFill(slider, value);
-      const label = eqValueLabels[index];
-      if (label) {
-        label.textContent = formatDb(value);
-      }
-      if (activeEq && !isBypassed) {
-        setBandGain(activeEq, index, value);
-      }
-    });
-    void saveSettings();
-  };
-
-  const updateQValue = () => {
-    if (!qSlider) {
-      return;
-    }
-    qValue = Number(qSlider.value);
-    if (qValueLabel) {
-      qValueLabel.textContent = qValue.toFixed(1);
-    }
-    if (activeEq) {
-      setAllBandQ(activeEq, qValue);
-    }
-    void saveSettings();
-  };
-
-  const updateLowCut = () => {
-    if (!lowCutSlider || !lowCutToggle) {
-      return;
-    }
-    lowCutHz = Number(lowCutSlider.value);
-    lowCutEnabled = Boolean(lowCutToggle.checked);
-    if (lowCutValue) {
-      lowCutValue.textContent = `${lowCutHz} Hz`;
-    }
-    if (activeEq) {
-      setLowCut(activeEq, lowCutHz, lowCutEnabled);
-    }
-    void saveSettings();
-  };
-
-  const updateHighCut = () => {
-    if (!highCutSlider || !highCutToggle) {
-      return;
-    }
-    highCutHz = Number(highCutSlider.value);
-    highCutEnabled = Boolean(highCutToggle.checked);
-    if (highCutValue) {
-      const label = highCutHz >= 1000 ? `${(highCutHz / 1000).toFixed(1)} kHz` : `${highCutHz} Hz`;
-      highCutValue.textContent = label;
-    }
-    if (activeEq) {
-      setHighCut(activeEq, highCutHz, highCutEnabled);
-    }
-    void saveSettings();
-  };
-
-  const updateStereoMode = () => {
-    stereoMode = monoToggle?.checked ? "mono" : "stereo";
-    if (stereoRouter) {
-      stereoRouter.setMono(stereoMode === "mono");
-    }
-    void saveSettings();
-  };
-
-  const startMeterLoop = () => {
-    if (!inputAnalyser || !outputAnalyser) {
-      return;
-    }
-    const render = () => {
-      if (inputAnalyser && inputMeter && inputMeterValue) {
-        const reading = sampleMeter(inputAnalyser);
-        inputMeter.style.width = `${Math.min(100, reading.rms * 140)}%`;
-        inputMeterValue.textContent = dbFromLinear(reading.peak);
-      }
-      if (outputAnalyser && outputMeter && outputMeterValue) {
-        const reading = sampleMeter(outputAnalyser);
-        outputMeter.style.width = `${Math.min(100, reading.rms * 140)}%`;
-        outputMeterValue.textContent = dbFromLinear(reading.peak);
-      }
-      window.requestAnimationFrame(render);
-    };
-    render();
-  };
-
-  const drawResponse = (gains: number[]) => {
-    if (!responseCanvas) {
-      return;
-    }
-    const context = responseCanvas.getContext("2d");
+  const draw = () => {
+    const context = canvas.getContext("2d");
     if (!context) {
       return;
     }
+    const scale = window.devicePixelRatio || 1;
+    const width = canvas.width / scale;
+    const height = canvas.height / scale;
+    const top = 10;
+    const bottom = height - 22;
+    const xOf = (hz: number) => (Math.log10(hz / 20) / 3) * width;
+    const yOf = (db: number) => top + ((GRAPH_DB - db) / (2 * GRAPH_DB)) * (bottom - top);
 
-    const width = responseCanvas.width;
-    const height = responseCanvas.height;
-    const padding = 14;
-    const minDb = -12;
-    const maxDb = 12;
-    const minLog = Math.log10(DEFAULT_EQ_FREQUENCIES[0]);
-    const maxLog = Math.log10(DEFAULT_EQ_FREQUENCIES[DEFAULT_EQ_FREQUENCIES.length - 1]);
-
+    context.setTransform(scale, 0, 0, scale, 0, 0);
     context.clearRect(0, 0, width, height);
-    context.fillStyle = "#0b121a";
-    context.fillRect(0, 0, width, height);
-
-    context.strokeStyle = "rgba(255, 255, 255, 0.08)";
     context.lineWidth = 1;
-    const gridLines = 4;
-    for (let i = 0; i <= gridLines; i += 1) {
-      const y = padding + (i / gridLines) * (height - padding * 2);
+    context.font = '11px "Segoe UI", system-ui, sans-serif';
+
+    [12, 6, 0, -6, -12].forEach((db) => {
+      context.strokeStyle = `rgba(255, 255, 255, ${db === 0 ? 0.28 : 0.09})`;
       context.beginPath();
-      context.moveTo(padding, y);
-      context.lineTo(width - padding, y);
+      context.moveTo(0, yOf(db));
+      context.lineTo(width, yOf(db));
       context.stroke();
+      context.fillStyle = "#a4abb3";
+      context.fillText(`${db > 0 ? "+" : ""}${db}${db === 0 ? " dB" : ""}`, 4, yOf(db) - 3);
+    });
+    context.textAlign = "center";
+    [50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach((hz) => {
+      context.strokeStyle = "rgba(255, 255, 255, 0.09)";
+      context.beginPath();
+      context.moveTo(xOf(hz), top);
+      context.lineTo(xOf(hz), bottom);
+      context.stroke();
+      context.fillText(formatFrequencyLabel(hz), xOf(hz), height - 6);
+    });
+    context.textAlign = "left";
+
+    if (engine) {
+      const bins = sampleSpectrum(engine.spectrum);
+      const hzPerBin = engine.context.sampleRate / 2 / bins.length;
+      context.fillStyle = "rgba(255, 180, 0, 0.28)";
+      context.beginPath();
+      context.moveTo(0, bottom);
+      bins.forEach((value, bin) => {
+        const hz = bin * hzPerBin;
+        if (hz >= 20 && hz <= 20000) {
+          context.lineTo(xOf(hz), bottom - (value / 255) * (bottom - top));
+        }
+      });
+      context.lineTo(width, bottom);
+      context.fill();
     }
 
-    const zeroY = padding + ((maxDb - 0) / (maxDb - minDb)) * (height - padding * 2);
-    context.strokeStyle = "rgba(255, 138, 61, 0.35)";
+    context.save();
     context.beginPath();
-    context.moveTo(padding, zeroY);
-    context.lineTo(width - padding, zeroY);
-    context.stroke();
-
-    const points = DEFAULT_EQ_FREQUENCIES.map((frequency, index) => {
-      const logPosition = (Math.log10(frequency) - minLog) / (maxLog - minLog);
-      const x = padding + logPosition * (width - padding * 2);
-      const gain = gains[index] ?? 0;
-      const clampedGain = Math.min(maxDb, Math.max(minDb, gain));
-      const y = padding + ((maxDb - clampedGain) / (maxDb - minDb)) * (height - padding * 2);
-      return { x, y };
-    });
-
-    context.strokeStyle = "#2dd4bf";
+    context.rect(0, top, width, bottom - top);
+    context.clip();
+    context.strokeStyle = "#00ccff";
     context.lineWidth = 2;
     context.beginPath();
-    points.forEach((point, index) => {
-      if (index === 0) {
-        context.moveTo(point.x, point.y);
-        return;
-      }
-      const previous = points[index - 1];
-      const midpointX = (previous.x + point.x) / 2;
-      const midpointY = (previous.y + point.y) / 2;
-      context.quadraticCurveTo(previous.x, previous.y, midpointX, midpointY);
-    });
-    const lastPoint = points[points.length - 1];
-    if (lastPoint) {
-      context.lineTo(lastPoint.x, lastPoint.y);
-    }
+    curve.forEach((db, index) => context.lineTo(xOf(CURVE_FREQUENCIES[index]), yOf(db)));
     context.stroke();
 
-    context.fillStyle = "#ff8a3d";
-    points.forEach((point) => {
+    context.fillStyle = "#ffb400";
+    bandLevels.forEach((db, index) => {
       context.beginPath();
-      context.arc(point.x, point.y, 3, 0, Math.PI * 2);
+      context.arc(xOf(DEFAULT_EQ_FREQUENCIES[index]), yOf(db), 2.5, 0, Math.PI * 2);
       context.fill();
     });
+    context.restore();
   };
 
-  const updateResponseGraph = () => {
-    const gains = eqSliders.map((slider) => (isBypassed ? 0 : Number(slider.value)));
-    drawResponse(gains);
+  const setMeter = (bar: HTMLElement, peak: number) => {
+    const db = 20 * Math.log10(Math.max(peak, 1e-6));
+    const percent = Math.min(100, Math.max(0, (1 - db / METER_FLOOR_DB) * 100));
+    bar.style.setProperty("--level", `${percent}%`);
   };
 
-  const applyGains = (gains: number[]) => {
-    const normalized = normalizeGains(gains, bandCount);
-    eqSliders.forEach((slider, index) => {
-      slider.value = normalized[index].toString();
+  const renderFrame = () => {
+    if (!engine) {
+      return;
+    }
+    engine.meters.forEach(({ bar, analyser }) => setMeter(bar, sampleMeter(analyser).peak));
+    draw();
+    window.requestAnimationFrame(renderFrame);
+  };
+
+  // --- Settings -> audio graph and controls ---
+
+  const applyToEq = (eq: EqGraph) => {
+    const active = !settings.bypassed;
+    settings.gains.forEach((gain, index) => setBandGain(eq, index, active ? gain : 0));
+    setAllBandQ(eq, settings.qValue);
+    setLowCut(eq, settings.lowCutHz, active && settings.lowCutEnabled);
+    setHighCut(eq, settings.highCutHz, active && settings.highCutEnabled);
+  };
+
+  const applyToEngine = ({ eq, master, router }: AudioEngine) => {
+    applyToEq(eq);
+    master.gain.value = dbToGain(settings.masterDb);
+    router.setMono(settings.stereoMode === "mono");
+  };
+
+  const renderPresets = () => {
+    const saved = Object.keys(settings.customPresets);
+    presetSelect.hidden = saved.length === 0;
+    presetSelect.replaceChildren(
+      new Option("Saved presets", ""),
+      ...saved.map((name) => new Option(name, name))
+    );
+    presetSelect.value = saved.includes(settings.selectedPreset ?? "")
+      ? (settings.selectedPreset as string)
+      : "";
+    deletePreset.hidden = !presetSelect.value;
+    presetButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", `${button.dataset.preset === settings.selectedPreset}`);
     });
-    updateEqValues();
-    updateResponseGraph();
   };
 
-  const applyPresetByName = (name: string) => {
-    const gains = resolvePresetGains(name, customPresets, defaultPresetMap, bandCount);
-    if (!gains) {
+  /** Push the current settings everywhere. Does not save: only user actions do. */
+  const update = (changes: Partial<EqSettings> = {}) => {
+    settings = { ...settings, ...changes };
+
+    sliders.forEach((slider, index) => {
+      slider.value = `${settings.gains[index]}`;
+      slider.disabled = settings.bypassed;
+      sliderValues[index].textContent = formatSigned(settings.gains[index]);
+    });
+    bypassToggle.checked = settings.bypassed;
+    qSlider.value = `${settings.qValue}`;
+    byId("q-value").textContent = settings.qValue.toFixed(1);
+    lowCutToggle.checked = settings.lowCutEnabled;
+    lowCutSlider.value = `${settings.lowCutHz}`;
+    byId("low-cut-value").textContent = formatFrequencyLabel(settings.lowCutHz);
+    highCutToggle.checked = settings.highCutEnabled;
+    highCutSlider.value = `${settings.highCutHz}`;
+    byId("high-cut-value").textContent = formatFrequencyLabel(settings.highCutHz);
+    monoToggle.checked = settings.stereoMode === "mono";
+    masterSlider.value = `${settings.masterDb}`;
+    byId("master-value").textContent = `${formatSigned(settings.masterDb)} dB`;
+    renderPresets();
+
+    applyToEq(previewEq);
+    curve = getResponseDb(previewEq, CURVE_FREQUENCIES);
+    bandLevels = getResponseDb(previewEq, DEFAULT_EQ_FREQUENCIES);
+    if (engine) {
+      applyToEngine(engine);
+    } else {
+      draw();
+    }
+  };
+
+  const applyPreset = (name: string) => {
+    const gains = resolvePresetGains(name, settings.customPresets, builtinPresets, BAND_COUNT);
+    if (gains) {
+      update({ gains, selectedPreset: name });
+      save();
+    }
+  };
+
+  // --- Audio engine ---
+
+  const describeAudioError = (error: unknown): string => {
+    switch ((error as DOMException)?.name) {
+      case "NotAllowedError":
+        return "Microphone access is blocked. Allow it in your system privacy settings, then start again.";
+      case "NotFoundError":
+      case "OverconstrainedError":
+        return "This input is not available. Connect it or choose another one, then start again.";
+      case "NotReadableError":
+        return "The input is in use by another app. Close that app or choose another input.";
+      default:
+        return `Audio could not start: ${(error as Error)?.message ?? error}`;
+    }
+  };
+
+  const stopAudio = () => {
+    if (!engine) {
       return;
     }
-    selectedPreset = name;
-    if (presetSelect) {
-      presetSelect.value = name;
-    }
-    applyGains(gains);
+    engine.stream.getTracks().forEach((track) => track.stop());
+    void engine.context.close();
+    engine.meters.forEach(({ bar }) => setMeter(bar, 0));
+    engine = null;
+    startButton.textContent = "Start audio";
+    startButton.dataset.running = "false";
+    showStatus(IDLE_HINT);
+    draw();
   };
 
-  const drawWaveform = (analyser: AnalyserNode, canvasElement: HTMLCanvasElement) => {
-    const context = canvasElement.getContext("2d");
-    if (!context) {
-      return () => undefined;
-    }
-
-    let rafId = 0;
-    const render = () => {
-      const data = sampleWaveform(analyser);
-      context.clearRect(0, 0, canvasElement.width, canvasElement.height);
-      context.fillStyle = "#0f1729";
-      context.fillRect(0, 0, canvasElement.width, canvasElement.height);
-      context.strokeStyle = "#6ee7b7";
-      context.lineWidth = 2;
-      context.beginPath();
-      const sliceWidth = canvasElement.width / data.length;
-      let x = 0;
-      data.forEach((value, index) => {
-        const v = value / 128;
-        const y = (v * canvasElement.height) / 2;
-        if (index === 0) {
-          context.moveTo(x, y);
-        } else {
-          context.lineTo(x, y);
-        }
-        x += sliceWidth;
-      });
-      context.stroke();
-      rafId = window.requestAnimationFrame(render);
-    };
-
-    render();
-    return () => window.cancelAnimationFrame(rafId);
-  };
-
-  const populateInputs = async () => {
-    if (!inputSelect || !navigator.mediaDevices) {
-      return;
-    }
+  const startAudio = async () => {
+    // Blocks a second engine while the permission prompt is open.
+    startButton.disabled = true;
+    inputSelect.disabled = true;
+    let stream: MediaStream | null = null;
+    let context: AudioContext | null = null;
     try {
+      stream = await requestAudioInputStream(navigator.mediaDevices, inputSelect.value);
+      context = new AudioContext();
+      // Force two channels, so a mono microphone reaches both sides and both meters.
+      const input = context.createGain();
+      input.channelCount = 2;
+      input.channelCountMode = "explicit";
+      context.createMediaStreamSource(stream).connect(input);
+
+      const eq = createEqualizer(context);
+      const master = context.createGain();
+      const router = createStereoMonoRouter(context);
+      const output = router.output as unknown as AudioNode;
+      const spectrum = createAnalyser(context, 8192);
+      input.connect(eq.input as unknown as AudioNode);
+      (eq.output as unknown as AudioNode).connect(master);
+      master.connect(router.input as unknown as AudioNode);
+      output.connect(spectrum);
+      routeToOutput(output, context);
+
+      const [inLeft, inRight] = createStereoAnalysers(input, context);
+      const [outLeft, outRight] = createStereoAnalysers(output, context);
+      const started: AudioEngine = {
+        context,
+        stream,
+        eq,
+        master,
+        router,
+        spectrum,
+        meters: [
+          { bar: byId("input-meter-l"), analyser: inLeft },
+          { bar: byId("input-meter-r"), analyser: inRight },
+          { bar: byId("output-meter-l"), analyser: outLeft },
+          { bar: byId("output-meter-r"), analyser: outRight }
+        ]
+      };
+      applyToEngine(started);
+      stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+        if (engine === started) {
+          stopAudio();
+          showStatus("The input was disconnected. Connect it or choose another one.", true);
+        }
+      });
+      engine = started;
+      startButton.textContent = "Stop audio";
+      startButton.dataset.running = "true";
+      showStatus("");
+      renderFrame();
+    } catch (error) {
+      console.error("Failed to start audio input.", error);
+      stream?.getTracks().forEach((track) => track.stop());
+      void context?.close();
+      showStatus(describeAudioError(error), true);
+    } finally {
+      startButton.disabled = false;
+      inputSelect.disabled = false;
+    }
+  };
+
+  const populateInputs = async (keepStatus = false) => {
+    try {
+      // Device names stay hidden until access has been granted once.
       await ensureAudioPermissions(navigator.mediaDevices);
       const inputs = await listAudioInputs(navigator.mediaDevices);
-      inputSelect.innerHTML = "";
-      if (inputs.length === 0) {
-        const option = document.createElement("option");
-        option.value = "";
-        option.textContent = "No audio inputs found";
-        inputSelect.append(option);
-      } else {
-        inputs.forEach((input, index) => {
-          const option = document.createElement("option");
-          option.value = input.deviceId;
-          option.textContent = input.label || `Input ${index + 1}`;
-          inputSelect.append(option);
-        });
+      const previous = inputSelect.value;
+      inputSelect.replaceChildren(
+        ...inputs.map((input, i) => new Option(input.label || `Input ${i + 1}`, input.deviceId))
+      );
+      if (inputs.some((input) => input.deviceId === previous)) {
+        inputSelect.value = previous;
       }
-    } catch {
-      if (statusText) {
-        statusText.textContent = "Audio permissions denied or unavailable.";
+      if (!engine && !keepStatus) {
+        showStatus(IDLE_HINT);
+      }
+    } catch (error) {
+      console.error("Could not list audio inputs.", error);
+      if (!engine) {
+        inputSelect.replaceChildren(new Option("No inputs", ""));
+        showStatus(describeAudioError(error), true);
       }
     }
   };
 
-  refreshButton?.addEventListener("click", () => {
-    void populateInputs();
+  // --- Events: "input" applies live, "change" (on release) saves ---
+
+  root.addEventListener("change", (event) => {
+    if (event.target !== inputSelect && event.target !== presetName) {
+      save();
+    }
   });
 
-  eqSliders.forEach((slider) => {
+  sliders.forEach((slider, index) => {
     slider.addEventListener("input", () => {
-      selectedPreset = null;
-      if (presetSelect) {
-        presetSelect.value = "";
-      }
-      updateEqValues();
-      updateResponseGraph();
+      const gains = [...settings.gains];
+      gains[index] = Number(slider.value);
+      update({ gains, selectedPreset: null });
     });
   });
-
-  masterSlider?.addEventListener("input", () => {
-    updateMaster();
-    void saveSettings();
-  });
-
-  qSlider?.addEventListener("input", updateQValue);
-  lowCutSlider?.addEventListener("input", updateLowCut);
-  lowCutToggle?.addEventListener("change", updateLowCut);
-  highCutSlider?.addEventListener("input", updateHighCut);
-  highCutToggle?.addEventListener("change", updateHighCut);
-  monoToggle?.addEventListener("change", updateStereoMode);
-
-  bypassToggle?.addEventListener("change", () => {
-    isBypassed = Boolean(bypassToggle.checked);
-    if (bypassStatus) {
-      bypassStatus.textContent = isBypassed ? "EQ Bypassed" : "EQ Active";
-      bypassStatus.classList.toggle("status-pill--muted", !isBypassed);
-    }
-    eqSliders.forEach((slider) => {
-      slider.disabled = isBypassed;
-    });
-    if (activeEq) {
-      const eq = activeEq;
-      if (isBypassed) {
-        eq.bands.forEach((_, index) => setBandGain(eq, index, 0));
-      } else {
-        updateEqValues();
-      }
-    }
-    updateResponseGraph();
-    void saveSettings();
-  });
+  const bind = (control: HTMLInputElement, read: () => Partial<EqSettings>) =>
+    control.addEventListener("input", () => update(read()));
+  bind(bypassToggle, () => ({ bypassed: bypassToggle.checked }));
+  bind(qSlider, () => ({ qValue: Number(qSlider.value) }));
+  bind(lowCutToggle, () => ({ lowCutEnabled: lowCutToggle.checked }));
+  bind(lowCutSlider, () => ({ lowCutHz: Number(lowCutSlider.value) }));
+  bind(highCutToggle, () => ({ highCutEnabled: highCutToggle.checked }));
+  bind(highCutSlider, () => ({ highCutHz: Number(highCutSlider.value) }));
+  bind(monoToggle, () => ({ stereoMode: monoToggle.checked ? "mono" : "stereo" }));
+  bind(masterSlider, () => ({ masterDb: Number(masterSlider.value) }));
 
   presetButtons.forEach((button) => {
-    button.addEventListener("click", () => {
-      const presetName = button.dataset.preset;
-      if (!presetName) {
-        return;
-      }
-      applyPresetByName(presetName);
+    button.addEventListener("click", () => applyPreset(button.dataset.preset ?? ""));
+  });
+  presetSelect.addEventListener("input", () => applyPreset(presetSelect.value));
+
+  const checkPresetName = () => {
+    const name = presetName.value.trim();
+    const isBuiltin = DEFAULT_PRESET_LABELS.some(
+      (label) => label.toLowerCase() === name.toLowerCase()
+    );
+    presetName.setCustomValidity(
+      isBuiltin
+        ? `${name} is a built-in preset. Choose another name.`
+        : presetName.value && !name
+          ? "Enter a name."
+          : ""
+    );
+    savePreset.textContent = Object.hasOwn(settings.customPresets, name)
+      ? "Replace preset"
+      : "Save preset";
+  };
+  presetName.addEventListener("input", checkPresetName);
+  deletePreset.addEventListener("click", () => {
+    const name = presetSelect.value;
+    const { [name]: _deleted, ...customPresets } = settings.customPresets;
+    void _deleted;
+    // The faders keep the gains and the name goes back in the field, so saving again undoes this.
+    update({ customPresets, selectedPreset: null });
+    save();
+    presetName.value = name;
+    checkPresetName();
+    presetName.focus();
+    showStatus(`"${name}" was deleted. To bring it back, save it again.`);
+  });
+  byId<HTMLFormElement>("preset-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = presetName.value.trim();
+    update({
+      customPresets: { ...settings.customPresets, [name]: [...settings.gains] },
+      selectedPreset: name
     });
+    save();
+    presetName.value = "";
+    savePreset.textContent = "Save preset";
   });
 
-  savePresetButton?.addEventListener("click", () => {
-    const name = presetNameInput?.value.trim();
-    if (!name) {
-      return;
+  startButton.addEventListener("click", () => {
+    if (engine) {
+      stopAudio();
+    } else {
+      void startAudio();
     }
-    customPresets = {
-      ...customPresets,
-      [name]: normalizeGains(
-        eqSliders.map((slider) => Number(slider.value)),
-        bandCount
-      )
-    };
-    selectedPreset = name;
-    updatePresetSelectOptions();
-    if (presetNameInput) {
-      presetNameInput.value = "";
-    }
-    void saveSettings();
   });
-
-  loadPresetButton?.addEventListener("click", () => {
-    const name = presetSelect?.value;
-    if (!name) {
-      return;
+  inputSelect.addEventListener("change", () => {
+    if (engine) {
+      stopAudio();
+      void startAudio();
     }
-    applyPresetByName(name);
   });
+  byId("refresh-inputs").addEventListener("click", () => void populateInputs());
+  navigator.mediaDevices?.addEventListener("devicechange", () => void populateInputs(true));
 
-  resetFlatButton?.addEventListener("click", () => {
-    selectedPreset = "Flat";
-    if (presetSelect) {
-      presetSelect.value = "Flat";
-    }
-    applyGains(new Array(bandCount).fill(0));
-  });
+  new ResizeObserver(() => {
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth * scale);
+    canvas.height = Math.round(canvas.clientHeight * scale);
+    draw();
+  }).observe(canvas);
 
-  const loadPersistedSettings = async () => {
-    if (!ralphApi?.eqSettings) {
-      updatePresetSelectOptions();
-      return;
-    }
+  const loadSettings = async () => {
     try {
-      const stored = await ralphApi.eqSettings.get();
-      const gains = normalizeGains(stored?.gains ?? [], bandCount);
-      customPresets = stored?.customPresets ?? {};
-      selectedPreset = stored?.selectedPreset ?? null;
-      isBypassed = Boolean(stored?.bypassed ?? false);
-      qValue = stored?.qValue ?? 1;
-      lowCutEnabled = Boolean(stored?.lowCutEnabled ?? false);
-      highCutEnabled = Boolean(stored?.highCutEnabled ?? false);
-      lowCutHz = Number(stored?.lowCutHz ?? 80);
-      highCutHz = Number(stored?.highCutHz ?? 16000);
-      stereoMode = stored?.stereoMode === "mono" ? "mono" : "stereo";
-      if (bypassToggle) {
-        bypassToggle.checked = isBypassed;
+      const stored = await settingsApi?.get();
+      if (stored) {
+        const { selectedPreset: name, customPresets = {} } = stored;
+        const presetGains =
+          name && resolvePresetGains(name, customPresets, builtinPresets, BAND_COUNT);
+        update({ ...stored, gains: presetGains || normalizeGains(stored.gains, BAND_COUNT) });
       }
-      if (bypassStatus) {
-        bypassStatus.textContent = isBypassed ? "EQ Bypassed" : "EQ Active";
-        bypassStatus.classList.toggle("status-pill--muted", !isBypassed);
-      }
-      eqSliders.forEach((slider) => {
-        slider.disabled = isBypassed;
-      });
-      if (masterSlider) {
-        masterSlider.value = `${Number(stored?.masterDb ?? 0)}`;
-      }
-      if (qSlider) {
-        qSlider.value = `${qValue}`;
-      }
-      if (qValueLabel) {
-        qValueLabel.textContent = qValue.toFixed(1);
-      }
-      if (lowCutToggle) {
-        lowCutToggle.checked = lowCutEnabled;
-      }
-      if (lowCutSlider) {
-        lowCutSlider.value = `${lowCutHz}`;
-      }
-      if (lowCutValue) {
-        lowCutValue.textContent = `${lowCutHz} Hz`;
-      }
-      if (highCutToggle) {
-        highCutToggle.checked = highCutEnabled;
-      }
-      if (highCutSlider) {
-        highCutSlider.value = `${highCutHz}`;
-      }
-      if (highCutValue) {
-        const label =
-          highCutHz >= 1000 ? `${(highCutHz / 1000).toFixed(1)} kHz` : `${highCutHz} Hz`;
-        highCutValue.textContent = label;
-      }
-      if (monoToggle) {
-        monoToggle.checked = stereoMode === "mono";
-      }
-      updatePresetSelectOptions();
-      applyGains(gains);
-      updateQValue();
-      updateLowCut();
-      updateHighCut();
-      updateStereoMode();
-    } catch {
-      updatePresetSelectOptions();
+    } catch (error) {
+      console.error("Could not load settings.", error);
     }
   };
 
+  update();
+  void loadSettings();
   void populateInputs();
-  updateEqValues();
-  updateMaster();
-  updateResponseGraph();
-  updateQValue();
-  updateLowCut();
-  updateHighCut();
-  updateStereoMode();
-  void loadPersistedSettings();
-
-  startButton?.addEventListener("click", () => {
-    const AudioContextConstructor =
-      window.AudioContext ||
-      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextConstructor) {
-      if (statusText) {
-        statusText.textContent = "AudioContext not supported.";
-      }
-      return;
-    }
-
-    if (!navigator.mediaDevices) {
-      if (statusText) {
-        statusText.textContent = "MediaDevices not supported.";
-      }
-      return;
-    }
-
-    const startAudio = async () => {
-      try {
-        const context = new AudioContextConstructor();
-        const deviceId = inputSelect?.value || undefined;
-        const stream = await requestAudioInputStream(navigator.mediaDevices, deviceId);
-        const source = context.createMediaStreamSource(stream);
-        const eqGraph = createEqualizer(context, {
-          frequencies: DEFAULT_EQ_FREQUENCIES,
-          q: qValue,
-          initialGain: 0,
-          lowCutEnabled,
-          lowCutFrequency: lowCutHz,
-          highCutEnabled,
-          highCutFrequency: highCutHz
-        });
-        const eqInput = eqGraph.input as unknown as AudioNode;
-        const eqOutput = eqGraph.output as unknown as AudioNode;
-        activeEq = eqGraph;
-        setAllBandQ(eqGraph, qValue);
-        eqSliders.forEach((slider, index) => {
-          if (!isBypassed) {
-            setBandGain(eqGraph, index, Number(slider.value));
-          }
-        });
-        const inputMeterAnalyser = createAnalyser(context);
-        source.connect(inputMeterAnalyser);
-        inputMeterAnalyser.connect(eqInput);
-        inputAnalyser = inputMeterAnalyser;
-        const analyser = createAnalyser(context);
-        const master = context.createGain();
-        master.gain.value = dbToGain(Number(masterSlider?.value ?? 0));
-        masterGain = master;
-        eqOutput.connect(master);
-        stereoRouter = createStereoMonoRouter(context);
-        stereoRouter.setMono(stereoMode === "mono");
-        master.connect(stereoRouter.input as unknown as AudioNode);
-        stereoRouter.output.connect(analyser);
-        outputAnalyser = analyser;
-        routeToOutput(analyser, context);
-
-        if (canvas) {
-          drawWaveform(analyser, canvas);
-        }
-        startMeterLoop();
-
-        if (statusText) {
-          statusText.textContent = "Audio engine running.";
-        }
-        if (outputText) {
-          outputText.textContent = "Output: Default system device (Web Audio destination)";
-        }
-      } catch {
-        if (statusText) {
-          statusText.textContent = "Failed to start audio input.";
-        }
-      }
-    };
-
-    void startAudio();
-  });
 }

@@ -31,6 +31,7 @@ module.exports = [
   {
     mode,
     target: "electron-renderer",
+    devtool: mode === "production" ? false : "source-map", // the default (eval) is blocked by the page CSP
     entry: "./src/renderer/renderer.ts",
     output: {
       path: path.resolve(__dirname, "dist/renderer"),

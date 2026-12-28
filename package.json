@@ -6,8 +6,9 @@
   "private": true,
   "scripts": {
     "build": "webpack --config webpack.config.cjs",
-    "dev": "webpack --config webpack.config.cjs --watch",
-    "start": "bun run build && electron .",
+    "watch": "webpack --config webpack.config.cjs --watch",
+    "dev": "npm run build && electron .",
+    "start": "npm run dev",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "lint": "eslint \"**/*.{ts,tsx}\" --max-warnings 0",
