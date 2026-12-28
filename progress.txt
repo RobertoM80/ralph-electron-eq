@@ -86,3 +86,12 @@
 - Auto level, limiter, width, balance, undo/redo, A/B, 13 presets, output device choice
 - Windows installer with electron-builder (toolsets.winCodeSign 1.1.0 avoids the symlink privilege error)
 - prd.json: packaging, distribution and final verification set back to false (no auto-updater, no signing, nothing tested on a Mac)
+
+### Completed: Tray icon and automatic updates (2026-12-28)
+- Tray menu: open, start/stop, bypass, update, quit. Closing the window hides it only while sound is playing; one copy at a time
+- Tray items press the window's own buttons as a user gesture (Windows sound capture needs one)
+- Computer sound now asks for the screen as its unused picture: capturing our own hidden window never answered
+- electron-updater with GitHub releases; .github/workflows/release.yml builds a draft release from a v* tag (not run yet)
+- Tested on Windows with a local feed: silent install 0.2.0, update to 0.3.0 from the button, relaunch, uninstall
+- Blocker: the repository is private, so installed copies cannot see releases until it (or a separate releases repo) is public
+- prd.json: distribution stays false (no release published, no release notes, no signing)

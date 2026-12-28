@@ -1,6 +1,6 @@
 {
   "name": "ralph-electron-eq",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "commonjs",
   "main": "dist/main.js",
   "private": true,
@@ -26,6 +26,11 @@
         "to": "Archivo font licence.txt"
       }
     ],
+    "publish": {
+      "provider": "github",
+      "owner": "RobertoM80",
+      "repo": "ralph-electron-eq"
+    },
     "win": {
       "target": "nsis"
     },
@@ -51,10 +56,12 @@
     "lint": "eslint \"**/*.{ts,tsx}\" --max-warnings 0",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,css,html,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,css,html,json,md}\"",
-    "package": "webpack --config webpack.config.cjs --node-env production && electron-builder --publish never"
+    "package": "webpack --config webpack.config.cjs --node-env production && electron-builder --publish never",
+    "release": "webpack --config webpack.config.cjs --node-env production && electron-builder --publish always"
   },
   "dependencies": {
-    "electron-store": "^8.2.0"
+    "electron-store": "^8.2.0",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

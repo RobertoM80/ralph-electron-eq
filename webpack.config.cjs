@@ -8,7 +8,7 @@ module.exports = [
     mode,
     target: "electron-main",
     entry: {
-      main: "./src/main/main.ts",
+      main: ["./src/main/main.ts", "./src/main/assets/tray.png", "./src/main/assets/tray@2x.png"],
       preload: "./src/main/preload.ts"
     },
     output: {
@@ -24,6 +24,11 @@ module.exports = [
           test: /\.ts$/,
           use: "ts-loader",
           exclude: /node_modules/
+        },
+        {
+          test: /\.png$/,
+          type: "asset/resource",
+          generator: { filename: "[name][ext]" }
         }
       ]
     }

@@ -6,6 +6,9 @@ A real-time equalizer for Windows: music files, microphones and everything the c
 - `bun run package` builds the installer into `release/`
 - **Computer sound** mutes the default Windows output and plays the equalized sound on the device
   chosen in "Listen on", so it needs two outputs (for example speakers and headphones)
+- Closing the window while sound is playing keeps Ralph running in the tray, near the clock
+- **Updates**: raise `version` in `package.json`, commit, then push a matching tag (`v0.3.0`). GitHub builds
+  a draft release; installed copies update after it is published. This needs a public repository
 - Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT licence) and
   are downloaded only when that window is opened
 

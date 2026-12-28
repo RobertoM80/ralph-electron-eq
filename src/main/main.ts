@@ -1,21 +1,93 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, session, Tray } from "electron";
 import path from "node:path";
 import Store from "electron-store";
-import { MAIN_WINDOW_DEFAULTS } from "../shared/appConfig";
+import { autoUpdater } from "electron-updater";
+import { MAIN_WINDOW_DEFAULTS, type AudioState } from "../shared/appConfig";
 import { DEFAULT_EQ_SETTINGS, EQ_SETTINGS_STORE_KEY, type EqSettings } from "../shared/eqSettings";
 
-type EqStoreShape = {
+const UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+type StoreShape = {
   [EQ_SETTINGS_STORE_KEY]: EqSettings;
+  trayHintShown: boolean;
 };
 
-const store = new Store<EqStoreShape>({
+const store = new Store<StoreShape>({
   defaults: {
-    [EQ_SETTINGS_STORE_KEY]: DEFAULT_EQ_SETTINGS
+    [EQ_SETTINGS_STORE_KEY]: DEFAULT_EQ_SETTINGS,
+    trayHintShown: false
   }
 });
 
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let audio: AudioState = { running: false, bypassed: false };
+let isQuitting = false;
+let updateVersion: string | null = null;
+
+const showWindow = () => {
+  if (!mainWindow) {
+    createMainWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.show();
+  mainWindow.focus();
+};
+
+/**
+ * The tray works the window's own controls, so both always do the same thing. Running it as a user
+ * gesture matters: Windows sound capture refuses to start without one.
+ */
+const press = (controlId: string) => {
+  mainWindow?.webContents
+    .executeJavaScript(`document.getElementById(${JSON.stringify(controlId)}).click()`, true)
+    .catch((error) => console.error(`Could not press ${controlId}.`, error));
+};
+
+const installUpdate = () => autoUpdater.quitAndInstall(true, true);
+
+const renderTray = () => {
+  tray?.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Open Ralph", click: showWindow },
+      { type: "separator" },
+      {
+        label: audio.running ? "Stop sound" : "Start sound",
+        click: () => press("start-audio")
+      },
+      {
+        label: "Bypass",
+        type: "checkbox",
+        checked: audio.bypassed,
+        click: () => press("bypass-toggle")
+      },
+      { type: "separator" },
+      ...(updateVersion
+        ? [{ label: `Restart to update to ${updateVersion}`, click: installUpdate }]
+        : []),
+      { label: "Quit", click: () => app.quit() }
+    ])
+  );
+};
+
+const createTray = () => {
+  tray = new Tray(path.join(__dirname, "tray.png"));
+  tray.setToolTip("Ralph EQ");
+  tray.on("click", showWindow);
+  renderTray();
+};
+
+const announceUpdate = () => {
+  if (updateVersion) {
+    mainWindow?.webContents.send("update-ready", updateVersion);
+  }
+};
+
 const createMainWindow = () => {
-  const mainWindow = new BrowserWindow({
+  const window = new BrowserWindow({
     width: MAIN_WINDOW_DEFAULTS.width,
     height: MAIN_WINDOW_DEFAULTS.height,
     minWidth: MAIN_WINDOW_DEFAULTS.minWidth,
@@ -28,11 +100,47 @@ const createMainWindow = () => {
       preload: path.join(__dirname, "preload.js")
     }
   });
+  mainWindow = window;
 
-  mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
+  // Closing the window keeps the sound going in the tray. With nothing playing, it quits.
+  window.on("close", (event) => {
+    if (isQuitting || !audio.running) {
+      return;
+    }
+    event.preventDefault();
+    window.hide();
+    if (!store.get("trayHintShown")) {
+      store.set("trayHintShown", true);
+      tray?.displayBalloon({
+        title: "Ralph is still running",
+        content: "Your sound stays equalized. Open or quit Ralph from its icon near the clock."
+      });
+    }
+  });
+  window.on("closed", () => {
+    mainWindow = null;
+    audio = { ...audio, running: false };
+    renderTray();
+  });
+  window.webContents.on("did-finish-load", announceUpdate);
+
+  window.loadFile(path.join(__dirname, "renderer", "index.html"));
 };
 
-app.whenReady().then(() => {
+const startUpdates = () => {
+  autoUpdater.on("error", (error) => console.error("Update check failed.", error));
+  autoUpdater.on("update-downloaded", ({ version }) => {
+    updateVersion = version;
+    renderTray();
+    announceUpdate();
+  });
+  // Downloads by itself; installs when the person restarts or next quits. Errors go to the handler.
+  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined);
+  check();
+  setInterval(check, UPDATE_INTERVAL_MS);
+};
+
+const start = () => {
   ipcMain.handle("eq-settings:get", () => {
     return store.get(EQ_SETTINGS_STORE_KEY);
   });
@@ -41,26 +149,52 @@ app.whenReady().then(() => {
     store.set(EQ_SETTINGS_STORE_KEY, settings);
   });
 
+  ipcMain.on("audio-state", (_event, state: AudioState) => {
+    audio = state;
+    renderTray();
+  });
+
+  ipcMain.on("show-window", showWindow);
+  ipcMain.on("install-update", installUpdate);
+
   // "Computer sound": capture what Windows plays and mute the original, so only our version is heard.
-  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
-    if (request.frame) {
-      callback({ video: request.frame, audio: "loopbackWithMute" });
-    } else {
+  // The API insists on a picture too, which the page drops at once. It has to be the screen: our own
+  // window draws nothing while it is hidden in the tray, and the request would wait forever.
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const [screen] = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: 0, height: 0 }
+      });
+      callback({ video: screen, audio: "loopbackWithMute" });
+    } catch (error) {
+      console.error("Could not capture the computer sound.", error);
       callback({});
     }
   });
 
+  createTray();
   createMainWindow();
+  if (app.isPackaged) {
+    startUpdates();
+  }
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+  app.on("activate", showWindow);
+};
+
+// Two copies would equalize each other and overwrite each other's settings.
+if (app.requestSingleInstanceLock()) {
+  app.setAppUserModelId("com.robertom80.ralph-eq");
+  app.on("second-instance", showWindow);
+  app.on("before-quit", () => {
+    isQuitting = true;
+  });
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      app.quit();
     }
   });
-});
-
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+  app.whenReady().then(start);
+} else {
+  app.quit();
+}

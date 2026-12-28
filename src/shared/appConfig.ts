@@ -4,3 +4,9 @@ export const MAIN_WINDOW_DEFAULTS = {
   minWidth: 960,
   minHeight: 640
 } as const;
+
+/** What the tray menu needs to know about the window. */
+export interface AudioState {
+  running: boolean;
+  bypassed: boolean;
+}

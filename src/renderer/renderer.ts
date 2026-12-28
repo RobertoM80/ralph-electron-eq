@@ -38,20 +38,13 @@ import {
 } from "./audio/presets";
 import { createGraph, curveFrequencies, pitchColor } from "./ui/graph";
 import { DEFAULT_PRESET_LABELS, formatFrequencyLabel, renderAppLayout } from "./ui/layout";
+import type { RalphApi } from "../main/preload";
 import {
   DEFAULT_EQ_SETTINGS,
   MAX_BANDS,
   type EqSettings,
   type ParametricBand
 } from "../shared/eqSettings";
-
-type RalphApi = {
-  platform: string;
-  eqSettings: {
-    get: () => Promise<EqSettings>;
-    set: (settings: EqSettings) => Promise<void>;
-  };
-};
 
 const BAND_COUNT = DEFAULT_EQ_FREQUENCIES.length;
 const METER_FLOOR_DB = -60;
@@ -131,6 +124,16 @@ if (root) {
   const showStatus = (message: string, isError = false) => {
     status.textContent = message;
     status.classList.toggle("status--error", isError);
+  };
+
+  /** Keep the tray menu in step. */
+  let reported = "";
+  const reportState = () => {
+    const state = { running: Boolean(engine), bypassed: settings.bypassed };
+    if (JSON.stringify(state) !== reported) {
+      reported = JSON.stringify(state);
+      ralph?.setAudioState(state);
+    }
   };
 
   // --- Drawing ---
@@ -328,6 +331,7 @@ if (root) {
     renderControls();
     placeHandles();
     requestDraw();
+    reportState();
   };
 
   const save = () => {
@@ -684,8 +688,13 @@ if (root) {
     if (!engine) {
       return;
     }
+    if (engine.player && file) {
+      // Drawing pauses while the window is hidden, so the last drawn position can be old.
+      file.position = engine.player.currentTime;
+    }
     engine.stop();
     engine = null;
+    reportState();
     ["input-meter-l", "input-meter-r", "output-meter-l", "output-meter-r"].forEach((id) =>
       setMeter(id, 0)
     );
@@ -698,6 +707,7 @@ if (root) {
       showSourceHint();
       status.classList.add("status--error");
       outputSelect.focus();
+      ralph?.showWindow();
       return;
     }
     const kind = inputSelect.value;
@@ -718,6 +728,7 @@ if (root) {
         }
       });
       engine = started;
+      reportState();
       applyToEngine(started);
       startButton.textContent = kind === FILE_SOURCE ? "Pause" : "Stop";
       showStatus(kind === SYSTEM_SOURCE ? `${defaultOutputName()} is muted while this runs.` : "");
@@ -725,6 +736,7 @@ if (root) {
     } catch (error) {
       console.error("Failed to start audio.", error);
       showStatus(describeAudioError(error), true);
+      ralph?.showWindow(); // it may have been started from the tray
     } finally {
       starting = false;
       [startButton, inputSelect, outputSelect].forEach((control) => (control.disabled = false));
@@ -950,6 +962,15 @@ if (root) {
         dialogStatus.textContent = `Could not use ${chosen.name}. ${errorMessage(error)}`;
       }
     }
+  });
+
+  // --- Updates ---
+
+  const updateButton = byId<HTMLButtonElement>("install-update");
+  updateButton.addEventListener("click", () => ralph?.installUpdate());
+  ralph?.onUpdateReady((version) => {
+    updateButton.title = `Version ${version} is ready`;
+    updateButton.hidden = false;
   });
 
   // --- Start ---

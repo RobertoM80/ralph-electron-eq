@@ -134,6 +134,7 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
         <button id="delete-preset" type="button" hidden>Delete preset</button>
         <button id="headphones-open" type="button">Headphones</button>
         <div class="tools__end">
+          <button id="install-update" class="primary" type="button" hidden>Restart to update</button>
           <button id="undo" class="icon" type="button" aria-label="Undo" title="Undo (Ctrl+Z)">${icon('<path d="M7 4 3 8l4 4"/><path d="M3 8h9a5 5 0 0 1 0 10H8"/>')}</button>
           <button id="redo" class="icon" type="button" aria-label="Redo" title="Redo (Ctrl+Y)">${icon('<path d="m13 4 4 4-4 4"/><path d="M17 8H8a5 5 0 0 0 0 10h4"/>')}</button>
           <div class="segmented" role="group" aria-label="Compare two versions">

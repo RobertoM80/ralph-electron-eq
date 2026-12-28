@@ -46,6 +46,12 @@ class StubContext {
   createMediaStreamSource = () => new StubNode();
 }
 
+const bridge = {
+  setAudioState: jest.fn(),
+  showWindow: jest.fn(),
+  onUpdateReady: jest.fn(),
+  installUpdate: jest.fn()
+};
 let set: jest.Mock;
 let getUserMedia: jest.Mock;
 let getDisplayMedia: jest.Mock;
@@ -53,6 +59,7 @@ let track: EventTarget & { stop: jest.Mock };
 
 const loadRenderer = async (stored: Partial<EqSettings> = {}, platform = "linux") => {
   jest.resetModules();
+  Object.values(bridge).forEach((mock) => mock.mockClear());
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   contexts = [];
@@ -66,6 +73,7 @@ const loadRenderer = async (stored: Partial<EqSettings> = {}, platform = "linux"
   getUserMedia = jest.fn(async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }));
   Object.assign(window, {
     ralph: {
+      ...bridge,
       platform,
       eqSettings: { get: async () => ({ ...DEFAULT_EQ_SETTINGS, ...stored }), set }
     },
@@ -302,5 +310,32 @@ describe("renderer", () => {
     await flush();
     expect(el("audio-status").textContent).toMatch(/disconnected/);
     expect(el("start-audio").textContent).toBe("Start");
+  });
+
+  it("keeps the tray informed and shows itself when a start from the tray fails", async () => {
+    await loadRenderer();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    el("start-audio").click();
+    await flush();
+    expect(bridge.setAudioState).toHaveBeenLastCalledWith({ running: true, bypassed: false });
+    el("bypass-toggle").click();
+    expect(bridge.setAudioState).toHaveBeenLastCalledWith({ running: true, bypassed: true });
+    el("start-audio").click();
+    expect(bridge.setAudioState).toHaveBeenLastCalledWith({ running: false, bypassed: true });
+    expect(bridge.showWindow).not.toHaveBeenCalled();
+
+    getUserMedia.mockRejectedValueOnce(new DOMException("no", "NotReadableError"));
+    el("start-audio").click();
+    await flush();
+    expect(bridge.showWindow).toHaveBeenCalled();
+  });
+
+  it("offers an update only when one is ready", async () => {
+    await loadRenderer();
+    expect(el("install-update").hidden).toBe(true);
+    bridge.onUpdateReady.mock.calls[0][0]("0.3.0");
+    expect(el("install-update").hidden).toBe(false);
+    el("install-update").click();
+    expect(bridge.installUpdate).toHaveBeenCalled();
   });
 });
