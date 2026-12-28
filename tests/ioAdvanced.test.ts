@@ -1,7 +1,5 @@
 import {
-  createStereoMonoRouter,
   sampleMeter,
-  sampleWaveform,
   createAnalyser,
   routeToOutput,
   listAudioInputs,
@@ -168,35 +166,6 @@ class MockMediaDevices {
   }
 }
 
-describe("createStereoMonoRouter", () => {
-  it("creates a stereo/mono router with correct connections", () => {
-    const context = new MockAudioContext();
-    const router = createStereoMonoRouter(context);
-
-    expect(router.input).toBeDefined();
-    expect(router.output).toBeDefined();
-    expect(router.setMono).toBeInstanceOf(Function);
-
-    // Test initial stereo mode (input gain should be 1 initially)
-    expect((router.input as MockGainNode).gain.value).toBe(1);
-  });
-
-  it("switches between stereo and mono modes correctly", () => {
-    const context = new MockAudioContext();
-    const router = createStereoMonoRouter(context);
-
-    // Test mono mode
-    router.setMono(true);
-    // In mono mode, the stereo gain should be 0 and mono gain should be 1
-    // This is a simplified test - in a real implementation we'd check the actual gain values
-    expect(typeof router.setMono).toBe("function");
-
-    // Test back to stereo
-    router.setMono(false);
-    expect(typeof router.setMono).toBe("function");
-  });
-});
-
 describe("sampleMeter", () => {
   it("calculates RMS and peak values correctly", () => {
     const analyser = new MockAnalyserNode();
@@ -224,30 +193,6 @@ describe("sampleMeter", () => {
 
     expect(reading.rms).toBe(0);
     expect(reading.peak).toBe(0);
-  });
-});
-
-describe("sampleWaveform", () => {
-  it("samples waveform data from analyser", () => {
-    const analyser = new MockAnalyserNode();
-    analyser.fftSize = 1024;
-
-    const waveform = sampleWaveform(analyser as unknown as AnalyserNode);
-
-    expect(waveform).toBeInstanceOf(Uint8Array);
-    expect(waveform.length).toBe(analyser.fftSize);
-  });
-
-  it("returns data with expected range", () => {
-    const analyser = new MockAnalyserNode();
-
-    const waveform = sampleWaveform(analyser as unknown as AnalyserNode);
-
-    // Waveform data should be in 0-255 range for Uint8Array
-    for (let i = 0; i < Math.min(10, waveform.length); i++) {
-      expect(waveform[i]).toBeGreaterThanOrEqual(0);
-      expect(waveform[i]).toBeLessThanOrEqual(255);
-    }
   });
 });
 
@@ -307,7 +252,14 @@ describe("requestAudioInputStream", () => {
 
     await requestAudioInputStream(mediaDevices as MediaDevices);
 
-    expect(getUserMediaSpy).toHaveBeenCalledWith({ audio: true });
+    expect(getUserMediaSpy).toHaveBeenCalledWith({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: { ideal: 2 }
+      }
+    });
   });
 
   it("requests stream with specific device ID", async () => {
@@ -318,7 +270,7 @@ describe("requestAudioInputStream", () => {
     await requestAudioInputStream(mediaDevices as MediaDevices, deviceId);
 
     expect(getUserMediaSpy).toHaveBeenCalledWith({
-      audio: { deviceId: { exact: deviceId } }
+      audio: expect.objectContaining({ deviceId: { exact: deviceId } })
     });
   });
 });

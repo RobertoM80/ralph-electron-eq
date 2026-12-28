@@ -8,7 +8,7 @@ module.exports = [
     mode,
     target: "electron-main",
     entry: {
-      main: "./src/main/main.ts",
+      main: ["./src/main/main.ts", "./src/main/assets/tray.png", "./src/main/assets/tray@2x.png"],
       preload: "./src/main/preload.ts"
     },
     output: {
@@ -24,6 +24,11 @@ module.exports = [
           test: /\.ts$/,
           use: "ts-loader",
           exclude: /node_modules/
+        },
+        {
+          test: /\.png$/,
+          type: "asset/resource",
+          generator: { filename: "[name][ext]" }
         }
       ]
     }
@@ -31,7 +36,15 @@ module.exports = [
   {
     mode,
     target: "electron-renderer",
-    entry: "./src/renderer/renderer.ts",
+    devtool: mode === "production" ? false : "source-map", // the default (eval) is blocked by the page CSP
+    entry: [
+      "./src/renderer/renderer.ts",
+      "./src/renderer/styles.css",
+      path.resolve(
+        __dirname,
+        "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2"
+      )
+    ],
     output: {
       path: path.resolve(__dirname, "dist/renderer"),
       filename: "renderer.js"
@@ -45,6 +58,12 @@ module.exports = [
           test: /\.ts$/,
           use: "ts-loader",
           exclude: /node_modules/
+        },
+        {
+          // Copied as they are; index.html links the stylesheet, which loads the font.
+          test: /\.(css|woff2)$/,
+          type: "asset/resource",
+          generator: { filename: "[name][ext]" }
         }
       ]
     },

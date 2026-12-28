@@ -4,6 +4,7 @@ node_modules
 # output
 out
 dist
+release
 *.tgz
 
 # code coverage
@@ -29,9 +30,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # IntelliJ based IDEs
 .idea
-
-# Ralph backups
-.ralph_backup
 
 # Finder (MacOS) folder config
 .DS_Store

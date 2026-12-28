@@ -1,11 +1,11 @@
 import {
   createAnalyser,
-  createStereoMonoRouter,
+  createStereoField,
   ensureAudioPermissions,
   listAudioInputs,
   requestAudioInputStream,
   sampleMeter,
-  sampleWaveform
+  sampleSpectrum
 } from "../src/renderer/audio/io";
 
 describe("audio io helpers", () => {
@@ -43,7 +43,7 @@ describe("audio io helpers", () => {
 
     await requestAudioInputStream(mediaDevices, "device-123");
     expect(getUserMedia).toHaveBeenCalledWith({
-      audio: { deviceId: { exact: "device-123" } }
+      audio: expect.objectContaining({ deviceId: { exact: "device-123" } })
     });
   });
 
@@ -58,15 +58,15 @@ describe("audio io helpers", () => {
     expect(analyserNode.fftSize).toBe(1024);
   });
 
-  it("samples waveform data", () => {
+  it("samples spectrum data", () => {
     const analyserNode = {
-      fftSize: 8,
-      getByteTimeDomainData: (array: Uint8Array) => {
+      frequencyBinCount: 8,
+      getByteFrequencyData: (array: Uint8Array) => {
         array.set([128, 129, 130, 131, 132, 133, 134, 135]);
       }
     } as AnalyserNode;
 
-    const buffer = sampleWaveform(analyserNode);
+    const buffer = sampleSpectrum(analyserNode);
     expect(buffer).toHaveLength(8);
     expect(buffer[0]).toBe(128);
     expect(buffer[7]).toBe(135);
@@ -85,47 +85,29 @@ describe("audio io helpers", () => {
     expect(reading.rms).toBeCloseTo(0.395, 3);
   });
 
-  it("toggles stereo and mono routing", () => {
-    class MockNode {
-      connections: Array<{ destination: MockNode; output?: number; input?: number }> = [];
+  it("mixes width and balance", () => {
+    const gains: Array<{ gain: { value: number }; connect: jest.Mock }> = [];
+    const node = () => ({ connect: jest.fn() });
+    const field = createStereoField({
+      createGain: () => {
+        const gain = { gain: { value: 0 }, connect: jest.fn() };
+        gains.push(gain);
+        return gain;
+      },
+      createChannelSplitter: node,
+      createChannelMerger: node
+    });
+    // Order: left to left, right to left, left to right, right to right.
+    const levels = () => gains.map(({ gain }) => gain.value);
 
-      connect(destination: MockNode, output?: number, input?: number): void {
-        this.connections.push({ destination, output, input });
-      }
-    }
-
-    class MockGainNode extends MockNode {
-      gain = { value: 0 };
-    }
-
-    class MockContext {
-      gains: MockGainNode[] = [];
-
-      createGain(): MockGainNode {
-        const node = new MockGainNode();
-        this.gains.push(node);
-        return node;
-      }
-
-      createChannelSplitter(_outputs: number): MockNode {
-        void _outputs;
-        return new MockNode();
-      }
-
-      createChannelMerger(_inputs: number): MockNode {
-        void _inputs;
-        return new MockNode();
-      }
-    }
-
-    const context = new MockContext();
-    const router = createStereoMonoRouter(context);
-
-    expect(context.gains[2]?.gain.value).toBe(1);
-    expect(context.gains[3]?.gain.value).toBe(0);
-
-    router.setMono(true);
-    expect(context.gains[2]?.gain.value).toBe(0);
-    expect(context.gains[3]?.gain.value).toBe(1);
+    expect(levels()).toEqual([1, 0, 0, 1]);
+    field.set(0, 0);
+    expect(levels()).toEqual([0.5, 0.5, 0.5, 0.5]);
+    field.set(2, 0);
+    expect(levels()).toEqual([1.5, -0.5, -0.5, 1.5]);
+    field.set(1, 0.5);
+    expect(levels()).toEqual([0.5, 0, 0, 1]);
+    expect(gains[1].connect).toHaveBeenCalledWith(field.output, 0, 0);
+    expect(gains[2].connect).toHaveBeenCalledWith(field.output, 0, 1);
   });
 });

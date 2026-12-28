@@ -9,11 +9,7 @@ describe("MAIN_WINDOW_DEFAULTS", () => {
   });
 
   it("ensures the default size is not smaller than minimums", () => {
-    expect(MAIN_WINDOW_DEFAULTS.width).toBeGreaterThanOrEqual(
-      MAIN_WINDOW_DEFAULTS.minWidth
-    );
-    expect(MAIN_WINDOW_DEFAULTS.height).toBeGreaterThanOrEqual(
-      MAIN_WINDOW_DEFAULTS.minHeight
-    );
+    expect(MAIN_WINDOW_DEFAULTS.width).toBeGreaterThanOrEqual(MAIN_WINDOW_DEFAULTS.minWidth);
+    expect(MAIN_WINDOW_DEFAULTS.height).toBeGreaterThanOrEqual(MAIN_WINDOW_DEFAULTS.minHeight);
   });
 });

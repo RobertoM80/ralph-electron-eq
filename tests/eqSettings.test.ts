@@ -11,7 +11,6 @@ describe("eqSettings constants and types", () => {
       expect(DEFAULT_EQ_SETTINGS.gains).toEqual([]);
       expect(DEFAULT_EQ_SETTINGS.masterDb).toBe(0);
       expect(DEFAULT_EQ_SETTINGS.bypassed).toBe(false);
-      expect(DEFAULT_EQ_SETTINGS.qValue).toBe(1);
       expect(DEFAULT_EQ_SETTINGS.lowCutEnabled).toBe(false);
       expect(DEFAULT_EQ_SETTINGS.lowCutHz).toBe(80);
       expect(DEFAULT_EQ_SETTINGS.highCutEnabled).toBe(false);
@@ -27,7 +26,6 @@ describe("eqSettings constants and types", () => {
       expect(Array.isArray(settings.gains)).toBe(true);
       expect(typeof settings.masterDb).toBe("number");
       expect(typeof settings.bypassed).toBe("boolean");
-      expect(typeof settings.qValue).toBe("number");
       expect(typeof settings.lowCutEnabled).toBe("boolean");
       expect(typeof settings.lowCutHz).toBe("number");
       expect(typeof settings.highCutEnabled).toBe("boolean");
@@ -70,10 +68,10 @@ describe("eqSettings constants and types", () => {
   describe("EqSettings interface", () => {
     it("accepts valid settings objects", () => {
       const validSettings: EqSettings = {
+        ...DEFAULT_EQ_SETTINGS,
         gains: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
         masterDb: -3,
         bypassed: true,
-        qValue: 1.5,
         lowCutEnabled: true,
         lowCutHz: 100,
         highCutEnabled: true,
@@ -88,7 +86,6 @@ describe("eqSettings constants and types", () => {
       expect(validSettings.gains).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
       expect(validSettings.masterDb).toBe(-3);
       expect(validSettings.bypassed).toBe(true);
-      expect(validSettings.qValue).toBe(1.5);
       expect(validSettings.lowCutEnabled).toBe(true);
       expect(validSettings.lowCutHz).toBe(100);
       expect(validSettings.highCutEnabled).toBe(true);
@@ -100,10 +97,10 @@ describe("eqSettings constants and types", () => {
 
     it("accepts minimal settings", () => {
       const minimalSettings: EqSettings = {
+        ...DEFAULT_EQ_SETTINGS,
         gains: [],
         masterDb: 0,
         bypassed: false,
-        qValue: 1,
         lowCutEnabled: false,
         lowCutHz: 80,
         highCutEnabled: false,
