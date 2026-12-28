@@ -1,5 +1,5 @@
 # Push a tag such as v0.3.0 (matching "version" in package.json) to build a draft release.
-# Installed copies update once the draft is published. The repository must be public.
+# Installed copies update once the draft is published.
 name: Release
 
 on:

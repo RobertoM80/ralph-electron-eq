@@ -307,16 +307,18 @@ input[type="range"]:not(.fader__slider)::-webkit-slider-thumb {
 }
 
 .tools .field {
-  margin-left: 8px;
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .tools select {
   width: 150px;
+  min-width: 60px;
 }
 
 #headphones-open {
   flex: 0 1 auto;
-  min-width: 60px;
+  min-width: 105px;
   max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -331,6 +333,17 @@ input[type="range"]:not(.fader__slider)::-webkit-slider-thumb {
 
 .tools__end .toggle {
   margin-left: 8px;
+}
+
+@media (max-width: 1080px) {
+  .tools,
+  .tools__end {
+    gap: 6px;
+  }
+
+  .tools button:not(.icon) {
+    padding-inline: 8px;
+  }
 }
 
 .popover {
@@ -437,6 +450,7 @@ input[type="range"]:not(.fader__slider)::-webkit-slider-thumb {
 
 .app[data-mode="graphic"] .bands,
 .app[data-mode="graphic"] .handle,
+.app[data-bands="10"] .fader:not(:nth-child(3n + 2)),
 .app[data-mode="parametric"] .faders {
   display: none;
 }

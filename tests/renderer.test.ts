@@ -149,6 +149,35 @@ describe("renderer", () => {
     expect(gains()[28]).toBe(5);
   });
 
+  it("switches between 10 and 30 bands without changing what a preset sounds like", async () => {
+    const detailed = new Array(30).fill(0).map((_, band) => (band === 3 ? 6 : 0));
+    await loadRenderer({ customPresets: { Detailed: detailed } });
+    const show = (bands: number) =>
+      document.querySelector<HTMLButtonElement>(`button[data-bands="${bands}"]`)!.click();
+    choosePreset("Rock");
+    const rock = gains();
+    show(10);
+    expect(gains()).toEqual(rock);
+    expect(lastSaved()).toMatchObject({ bandCount: 10, selectedPreset: "Rock" });
+
+    // 63 Hz and 125 Hz are shown; the two bands between them follow.
+    input(document.querySelectorAll<HTMLInputElement>(".fader__slider")[4], "9");
+    expect(gains().slice(4, 8)).toEqual([9, 6.7, 4.3, 2]);
+
+    choosePreset("Detailed");
+    expect(lastSaved()).toMatchObject({ bandCount: 30, gains: detailed });
+    show(10);
+    expect(lastSaved()).toMatchObject({ selectedPreset: null, gains: new Array(30).fill(0) });
+    el("undo").click();
+    expect(gains()).toEqual(detailed);
+  });
+
+  it("spreads settings from the old 10-band version over all 30 bands", async () => {
+    await loadRenderer({ bandCount: 10, gains: [4, 3, 2, 1, 0, 1, 2, 3, 4, 5] });
+    expect(gains()[1]).toBe(4);
+    expect(gains()[28]).toBe(5);
+  });
+
   it("applies while dragging but saves only on release", async () => {
     await loadRenderer();
     const slider = document.querySelector<HTMLInputElement>(".fader__slider")!;

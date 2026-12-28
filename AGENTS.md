@@ -1,15 +1,15 @@
 # Quality Gates and Commands
 
-This file defines the feedback loops and quality gates for Ralph.
+This file defines the feedback loops and quality gates for this project.
 **Do NOT commit if any feedback loop fails. Fix issues first.**
 
 ## Feedback Loops
 
 Before committing, run ALL feedback loops:
 
-1. **TypeScript**: `npm run typecheck` (must pass with no errors)
-2. **Tests**: `npm run test` (must pass)
-3. **Lint**: `npm run lint` (must pass)
+1. **TypeScript**: `bun run typecheck` (must pass with no errors)
+2. **Tests**: `bun run test` (must pass)
+3. **Lint**: `bun run lint` (must pass)
 
 ## Package Manager
 
@@ -19,16 +19,16 @@ Use bun
 
 ```bash
 # TypeScript check
-bun typecheck
+bun run typecheck
 
-# Run tests
-bun test
+# Run tests (plain "bun test" starts a different test runner)
+bun run test
 
 # Lint check
-bun lint
+bun run lint
 
-# All checks at once (if configured)
-bun validate
+# Build the Windows installer into release/
+bun run package
 ```
 
 ## Quality Criteria
@@ -46,10 +46,8 @@ After completing a task:
 1. Run all feedback loops
 2. Stage changes: `git add .`
 3. Commit with descriptive message: `git commit -m "feat: description of change"`
-4. Update progress.txt with completion notes
 
 ## Notes
 
 - The best setup blocks commits unless everything passes
-- Ralph can't declare victory if the tests are red
 - Keep feedback loops fast for quick iteration

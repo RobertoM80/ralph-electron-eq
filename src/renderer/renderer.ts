@@ -34,7 +34,8 @@ import {
   createPresetMap,
   DEFAULT_PRESETS,
   normalizeGains,
-  resolvePresetGains
+  resolvePresetGains,
+  smoothToOctaves
 } from "./audio/presets";
 import { createGraph, curveFrequencies, pitchColor } from "./ui/graph";
 import { DEFAULT_PRESET_LABELS, formatFrequencyLabel, renderAppLayout } from "./ui/layout";
@@ -60,6 +61,7 @@ const dbToGain = (db: number) => Math.pow(10, db / 20);
 const formatSigned = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${`${Math.floor(seconds % 60)}`.padStart(2, "0")}`;
+const isSame = (a: number[], b: number[]) => a.every((gain, index) => gain === b[index]);
 const errorMessage = (error: unknown) => (error as Error)?.message ?? `${error}`;
 
 const root = document.getElementById("app");
@@ -241,10 +243,13 @@ if (root) {
 
   const renderControls = () => {
     app.dataset.mode = settings.mode;
+    app.dataset.bands = `${settings.bandCount}`;
     app.dataset.bypassed = `${settings.bypassed}`;
-    modeButtons.forEach((button) =>
-      button.setAttribute("aria-pressed", `${button.dataset.mode === settings.mode}`)
-    );
+    modeButtons.forEach((button) => {
+      const { mode, bands } = button.dataset;
+      const isOn = mode === settings.mode && (!bands || Number(bands) === settings.bandCount);
+      button.setAttribute("aria-pressed", `${isOn}`);
+    });
     slotButtons.forEach((button) =>
       button.setAttribute("aria-pressed", `${button.dataset.slot === slot}`)
     );
@@ -367,19 +372,25 @@ if (root) {
 
   // --- Equalizer ---
 
-  const setGain = (index: number, gain: number) =>
+  /** With 10 bands, the faders that are not shown follow the ones that are. */
+  const setGains = (gains: number[]) =>
     update({
-      gains: settings.gains.map((old, i) => (i === index ? clampGain(gain) : old)),
+      gains: settings.bandCount === 10 ? smoothToOctaves(gains) : gains,
       selectedPreset: null
     });
 
+  const setGain = (index: number, gain: number) =>
+    setGains(settings.gains.map((old, i) => (i === index ? clampGain(gain) : old)));
+
   /** Set every fader between two points of a stroke, so a fast one does not skip any. */
   const drawGains = (from: { hz: number; db: number }, to: { hz: number; db: number }) => {
-    const distances = DEFAULT_EQ_FREQUENCIES.map((band) => Math.abs(Math.log(band / to.hz)));
+    const distances = DEFAULT_EQ_FREQUENCIES.map((band, index) =>
+      settings.bandCount === 10 && index % 3 !== 1 ? Infinity : Math.abs(Math.log(band / to.hz))
+    );
     const nearest = distances.indexOf(Math.min(...distances));
     const [low, high] = from.hz < to.hz ? [from, to] : [to, from];
-    update({
-      gains: settings.gains.map((old, index) => {
+    setGains(
+      settings.gains.map((old, index) => {
         const band = DEFAULT_EQ_FREQUENCIES[index];
         if (index === nearest) {
           return clampGain(to.db);
@@ -389,9 +400,8 @@ if (root) {
         }
         const position = Math.log(band / low.hz) / Math.log(high.hz / low.hz);
         return clampGain(Math.round((low.db + (high.db - low.db) * position) * 10) / 10);
-      }),
-      selectedPreset: null
-    });
+      })
+    );
   };
 
   const setBand = (index: number, changes: Partial<ParametricBand>) =>
@@ -430,7 +440,9 @@ if (root) {
       BAND_COUNT
     );
     if (gains) {
-      commit({ mode: "graphic", gains, selectedPreset: name });
+      // A preset with more detail than 10 faders can show opens with all 30.
+      const bandCount = isSame(gains, smoothToOctaves(gains)) ? settings.bandCount : 30;
+      commit({ mode: "graphic", bandCount, gains, selectedPreset: name });
     }
   };
 
@@ -567,9 +579,21 @@ if (root) {
   });
 
   modeButtons.forEach((button) =>
-    button.addEventListener("click", () =>
-      commit({ mode: button.dataset.mode as EqSettings["mode"], selectedPreset: null })
-    )
+    button.addEventListener("click", () => {
+      if (button.dataset.mode === "parametric") {
+        commit({ mode: "parametric", selectedPreset: null });
+        return;
+      }
+      const bandCount = button.dataset.bands === "10" ? 10 : 30;
+      const smoothed = smoothToOctaves(settings.gains);
+      const keep = bandCount === 30 || isSame(settings.gains, smoothed);
+      commit({
+        mode: "graphic",
+        bandCount,
+        gains: keep ? settings.gains : smoothed,
+        selectedPreset: keep && settings.mode === "graphic" ? settings.selectedPreset : null
+      });
+    })
   );
   presetSelect.addEventListener("input", () => applyPreset(presetSelect.value));
 

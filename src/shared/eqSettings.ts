@@ -19,6 +19,8 @@ export interface HeadphoneCorrection {
 
 export interface EqSettings {
   mode: "graphic" | "parametric";
+  /** Faders shown in graphic mode. There are always 30 gains: with 10, the rest follow. */
+  bandCount: 10 | 30;
   gains: number[];
   bands: ParametricBand[];
   headphone: HeadphoneCorrection | null;
@@ -41,6 +43,7 @@ export interface EqSettings {
 
 export const DEFAULT_EQ_SETTINGS: EqSettings = {
   mode: "graphic",
+  bandCount: 30,
   gains: [],
   bands: [
     { type: "lowshelf", frequency: 100, gain: 0, q: 0.7 },

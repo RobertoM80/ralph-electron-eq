@@ -13,6 +13,10 @@ export const expandOctaveGains = (octaves: number[]): number[] =>
     return Math.round(gain * 10) / 10;
   });
 
+/** Keep the 10 octave bands of a 30-band curve and join them up again. */
+export const smoothToOctaves = (gains: number[]): number[] =>
+  expandOctaveGains(gains.filter((_, band) => band % 3 === 1));
+
 const OCTAVE_PRESETS: EqPresetDefinition[] = [
   { name: "Flat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
   { name: "Rock", gains: [4, 3, 2, 1, 0, 1, 2, 3, 4, 5] },
@@ -42,6 +46,10 @@ export const clampGain = (value: number, minDb = -12, maxDb = 12): number => {
 };
 
 export const normalizeGains = (gains: number[], bandCount: number): number[] => {
+  if (gains.length === 10 && bandCount === 30) {
+    // Saved by an older version that had 10 bands.
+    return expandOctaveGains(gains.map((gain) => clampGain(gain)));
+  }
   const normalized: number[] = [];
   for (let index = 0; index < bandCount; index += 1) {
     normalized.push(clampGain(gains[index] ?? 0));

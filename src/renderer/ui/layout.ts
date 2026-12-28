@@ -118,7 +118,8 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
 
       <div class="tools">
         <div class="segmented" role="group" aria-label="Equalizer type">
-          <button type="button" data-mode="graphic">Graphic</button>
+          <button type="button" data-mode="graphic" data-bands="10">10 bands</button>
+          <button type="button" data-mode="graphic" data-bands="30">30 bands</button>
           <button type="button" data-mode="parametric">Parametric</button>
         </div>
         <label class="field">Preset
