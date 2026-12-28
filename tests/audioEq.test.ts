@@ -1,6 +1,7 @@
 import {
+  getResponseDb,
+  solveBandGains,
   createEqualizer,
-  setAllBandQ,
   setBandGain,
   setHighCut,
   setLowCut
@@ -97,15 +98,6 @@ describe("setBandGain", () => {
 });
 
 describe("advanced EQ controls", () => {
-  it("updates Q for all bands", () => {
-    const context = new MockAudioContext();
-    const graph = createEqualizer(context, { frequencies: [250, 500] });
-
-    setAllBandQ(graph, 2.4);
-    expect(graph.bands[0].Q.value).toBe(2.4);
-    expect(graph.bands[1].Q.value).toBe(2.4);
-  });
-
   it("toggles low-cut and high-cut filters", () => {
     const context = new MockAudioContext();
     const graph = createEqualizer(context, { frequencies: [250] });
@@ -124,5 +116,24 @@ describe("advanced EQ controls", () => {
     setHighCut(graph, 14000, false);
     expect(lowCut.type).toBe("allpass");
     expect(highCut.type).toBe("allpass");
+  });
+
+  it("solves gains so that overlapping bands add up to the faders", () => {
+    // Each band leaks half its gain, in dB, into the bands next to it.
+    const context = new MockAudioContext();
+    const graph = createEqualizer(context, { frequencies: [250, 500, 1000] });
+    graph.bands.forEach((band, index) => {
+      Object.assign(band, {
+        getFrequencyResponse: (_hz: Float32Array, magnitude: Float32Array) => {
+          magnitude.forEach((_, at) => {
+            const share = [1, 0.5, 0][Math.abs(at - index)];
+            magnitude[at] = Math.pow(10, (band.gain.value * share) / 20);
+          });
+        }
+      });
+    });
+
+    solveBandGains(graph, [6, 6, 6]);
+    getResponseDb(graph.bands, graph.frequencies).forEach((db) => expect(db).toBeCloseTo(6, 0));
   });
 });

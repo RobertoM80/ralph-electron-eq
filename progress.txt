@@ -78,3 +78,11 @@
 - Layout fits the window without scrolling (minimum 960x600); restored preset name field; removed waveform, Load and Reset buttons (Flat preset resets)
 - Saved presets can be deleted; saving again right after brings the preset back
 - Added tests/renderer.test.ts, which loads the real renderer; removed rendererVisualization.test.ts, which only tested copies; restored the typecheck script used by CI
+
+### Completed: New interface, more features, installer (2026-12-28)
+- New design: colour always means pitch (ui/graph.ts, styles.css); Archivo font; no CSS framework
+- Sources: devices, audio files (open or drop), computer sound (Windows loopback with mute; needs a second output)
+- Equalizer: graphic with solved gains (curve passes through the faders, fixed Q 2), parametric with 10 draggable bands, headphone correction from AutoEq
+- Auto level, limiter, width, balance, undo/redo, A/B, 13 presets, output device choice
+- Windows installer with electron-builder (toolsets.winCodeSign 1.1.0 avoids the symlink privilege error)
+- prd.json: packaging, distribution and final verification set back to false (no auto-updater, no signing, nothing tested on a Mac)

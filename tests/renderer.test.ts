@@ -4,14 +4,23 @@ import { DEFAULT_EQ_SETTINGS, type EqSettings } from "../src/shared/eqSettings";
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const gains = () =>
-  Array.from(document.querySelectorAll<HTMLInputElement>(".eq-band__slider"), (s) =>
-    Number(s.value)
-  );
-const preset = (name: string) =>
-  document.querySelector<HTMLButtonElement>(`[data-preset="${name}"]`)!;
+  Array.from(document.querySelectorAll<HTMLInputElement>(".fader__slider"), (s) => Number(s.value));
+const input = (control: HTMLInputElement | HTMLSelectElement, value: string) => {
+  control.value = value;
+  control.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const release = (control: HTMLElement) =>
+  control.dispatchEvent(new Event("change", { bubbles: true }));
+const choosePreset = (name: string) => input(el<HTMLSelectElement>("preset-select"), name);
+const lastSaved = (): EqSettings => set.mock.lastCall![0];
 
 class StubNode extends EventTarget {
   gain = { value: 1 };
+  threshold = { value: 0 };
+  knee = { value: 0 };
+  ratio = { value: 0 };
+  attack = { value: 0 };
+  release = { value: 0 };
   frequency = { value: 0 };
   Q = { value: 0 };
   frequencyBinCount = 4;
@@ -30,6 +39,8 @@ class StubContext {
   createGain = () => new StubNode();
   createBiquadFilter = () => new StubNode();
   createAnalyser = () => new StubNode();
+  createDynamicsCompressor = () => new StubNode();
+  setSinkId = jest.fn(async () => undefined);
   createChannelSplitter = () => new StubNode();
   createChannelMerger = () => new StubNode();
   createMediaStreamSource = () => new StubNode();
@@ -37,17 +48,27 @@ class StubContext {
 
 let set: jest.Mock;
 let getUserMedia: jest.Mock;
+let getDisplayMedia: jest.Mock;
 let track: EventTarget & { stop: jest.Mock };
 
-const loadRenderer = async (stored: Partial<EqSettings> = {}) => {
+const loadRenderer = async (stored: Partial<EqSettings> = {}, platform = "linux") => {
   jest.resetModules();
+  localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   contexts = [];
   set = jest.fn(async () => undefined);
   track = Object.assign(new EventTarget(), { stop: jest.fn() });
+  getDisplayMedia = jest.fn(async () => ({
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+    getVideoTracks: () => []
+  }));
   getUserMedia = jest.fn(async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }));
   Object.assign(window, {
-    ralph: { eqSettings: { get: async () => ({ ...DEFAULT_EQ_SETTINGS, ...stored }), set } },
+    ralph: {
+      platform,
+      eqSettings: { get: async () => ({ ...DEFAULT_EQ_SETTINGS, ...stored }), set }
+    },
     OfflineAudioContext: StubContext,
     AudioContext: class extends StubContext {
       constructor() {
@@ -63,7 +84,13 @@ const loadRenderer = async (stored: Partial<EqSettings> = {}) => {
     configurable: true,
     value: Object.assign(new EventTarget(), {
       getUserMedia,
-      enumerateDevices: async () => [{ kind: "audioinput", deviceId: "mic", label: "Mic" }]
+      getDisplayMedia,
+      enumerateDevices: async () => [
+        { kind: "audioinput", deviceId: "mic", label: "Mic" },
+        { kind: "audiooutput", deviceId: "default", label: "Default - Speakers" },
+        { kind: "audiooutput", deviceId: "spk", label: "Speakers" },
+        { kind: "audiooutput", deviceId: "hp", label: "Headphones" }
+      ]
     })
   });
   await import("../src/renderer/renderer");
@@ -80,7 +107,6 @@ describe("renderer", () => {
     await loadRenderer({
       gains: mine,
       masterDb: -6,
-      qValue: 3,
       lowCutEnabled: true,
       lowCutHz: 120,
       highCutHz: 9000,
@@ -92,7 +118,6 @@ describe("renderer", () => {
     expect(set).not.toHaveBeenCalled();
     expect(gains()).toEqual(mine);
     expect(el<HTMLInputElement>("master-volume").value).toBe("-6");
-    expect(el<HTMLInputElement>("q-factor").value).toBe("3");
     expect(el<HTMLInputElement>("low-cut-toggle").checked).toBe(true);
     expect(el<HTMLInputElement>("low-cut-frequency").value).toBe("120");
     expect(el<HTMLInputElement>("high-cut-frequency").value).toBe("9000");
@@ -102,12 +127,12 @@ describe("renderer", () => {
 
   it("applies built-in presets across all 30 bands", async () => {
     await loadRenderer();
-    preset("Rock").click();
+    choosePreset("Rock");
 
     expect(gains()).toHaveLength(30);
     expect(gains()[1]).toBe(4);
     expect(gains()[28]).toBe(5);
-    expect(preset("Rock").getAttribute("aria-pressed")).toBe("true");
+    expect(el<HTMLSelectElement>("preset-select").value).toBe("Rock");
     expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ selectedPreset: "Rock" }));
   });
 
@@ -118,10 +143,10 @@ describe("renderer", () => {
 
   it("applies while dragging but saves only on release", async () => {
     await loadRenderer();
-    const slider = document.querySelector<HTMLInputElement>(".eq-band__slider")!;
+    const slider = document.querySelector<HTMLInputElement>(".fader__slider")!;
     slider.value = "3";
     slider.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(document.querySelector(".eq-band__value")!.textContent).toBe("+3.0");
+    expect(document.querySelector(".fader__value")!.textContent).toBe("+3.0");
     expect(set).not.toHaveBeenCalled();
     slider.dispatchEvent(new Event("change", { bubbles: true }));
     expect(set).toHaveBeenCalledTimes(1);
@@ -148,22 +173,102 @@ describe("renderer", () => {
     expect(el("save-preset").textContent).toBe("Replace preset");
   });
 
-  it("deletes a saved preset and can bring it back", async () => {
+  it("deletes a saved preset, and undo brings it back", async () => {
     const mine = new Array(30).fill(2);
     await loadRenderer({ gains: mine, selectedPreset: "Mine", customPresets: { Mine: mine } });
     const button = el<HTMLButtonElement>("delete-preset");
     expect(button.hidden).toBe(false);
 
     button.click();
-    expect(set.mock.lastCall[0]).toMatchObject({ customPresets: {}, selectedPreset: null });
+    expect(lastSaved()).toMatchObject({ customPresets: {}, selectedPreset: null });
     expect(button.hidden).toBe(true);
-    expect(gains()).toEqual(mine);
 
+    el("undo").click();
+    expect(lastSaved()).toMatchObject({ customPresets: { Mine: mine }, selectedPreset: "Mine" });
+  });
+
+  it("undoes and redoes finished actions only", async () => {
+    await loadRenderer();
+    const fader = document.querySelector<HTMLInputElement>(".fader__slider")!;
+    expect(el<HTMLButtonElement>("undo").disabled).toBe(true);
+    ["1", "2", "3"].forEach((value) => input(fader, value));
+    release(fader);
+    release(fader);
+    choosePreset("Rock");
+
+    el("undo").click();
+    expect(gains()[0]).toBe(3);
+    el("undo").click();
+    expect(gains()[0]).toBe(0);
+    expect(el<HTMLButtonElement>("undo").disabled).toBe(true);
+    el("redo").click();
+    el("redo").click();
+    expect(gains()[0]).toBe(4);
+    expect(el<HTMLButtonElement>("redo").disabled).toBe(true);
+  });
+
+  it("keeps two versions to compare", async () => {
+    await loadRenderer();
+    const version = (name: string) =>
+      document.querySelector<HTMLButtonElement>(`[data-slot="${name}"]`)!.click();
+    choosePreset("Rock");
+    version("B");
+    expect(gains()[1]).toBe(4);
+    choosePreset("Flat");
+    version("A");
+    expect(gains()[1]).toBe(4);
+    version("B");
+    expect(gains()[1]).toBe(0);
+  });
+
+  it("edits parametric bands and saves them as a preset", async () => {
+    await loadRenderer();
+    document.querySelector<HTMLButtonElement>('button[data-mode="parametric"]')!.click();
+    el("add-band").click();
+    const gain = document.querySelector<HTMLInputElement>('[aria-label="Band 5 dB"]')!;
+    input(gain, "6");
+    release(gain);
+    input(gain, "99");
+    release(gain);
+    expect(lastSaved().bands[4]).toEqual({ type: "peaking", frequency: 1000, gain: 6, q: 1 });
+
+    const handle = document.querySelectorAll<HTMLButtonElement>(".handle")[4];
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(lastSaved().bands[4].gain).toBe(6.5);
+
+    input(el<HTMLInputElement>("preset-name"), "Bright");
     el("save-preset").click();
-    expect(set.mock.lastCall[0].customPresets).toEqual({ Mine: mine });
+    choosePreset("Rock");
+    expect(lastSaved().mode).toBe("graphic");
+    choosePreset("Bright");
+    expect(lastSaved().mode).toBe("parametric");
+    expect(lastSaved().bands[4].gain).toBe(6.5);
 
-    preset("Rock").click();
-    expect(button.hidden).toBe(true);
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    expect(lastSaved().bands).toHaveLength(4);
+  });
+
+  it("asks for a second output before muting the default one for computer sound", async () => {
+    await loadRenderer({}, "win32");
+    const source = el<HTMLSelectElement>("audio-input");
+    const output = el<HTMLSelectElement>("audio-output");
+    source.value = "system";
+    release(source);
+    for (const id of ["default", "spk"]) {
+      output.value = id;
+      release(output);
+      el("start-audio").click();
+      await flush();
+      expect(getDisplayMedia).not.toHaveBeenCalled();
+      expect(el("audio-status").textContent).toMatch(/another device: Speakers is muted/);
+    }
+
+    output.value = "hp";
+    release(output);
+    el("start-audio").click();
+    await flush();
+    expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+    expect(contexts[0].setSinkId).toHaveBeenCalledWith("hp");
   });
 
   it("runs one audio engine at a time and releases the input on stop", async () => {
@@ -173,13 +278,13 @@ describe("renderer", () => {
     start.click();
     await flush();
     expect(contexts).toHaveLength(1);
-    expect(start.textContent).toBe("Stop audio");
+    expect(start.textContent).toBe("Stop");
 
     track.stop.mockClear();
     start.click();
     expect(contexts[0].close).toHaveBeenCalled();
     expect(track.stop).toHaveBeenCalled();
-    expect(start.textContent).toBe("Start audio");
+    expect(start.textContent).toBe("Start");
   });
 
   it("explains a blocked microphone and an unplugged input", async () => {
@@ -188,7 +293,7 @@ describe("renderer", () => {
     getUserMedia.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
     el("start-audio").click();
     await flush();
-    expect(el("audio-status").textContent).toMatch(/access is blocked/);
+    expect(el("audio-status").textContent).toMatch(/is blocked/);
 
     el("start-audio").click();
     await flush();
@@ -196,6 +301,6 @@ describe("renderer", () => {
     navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
     await flush();
     expect(el("audio-status").textContent).toMatch(/disconnected/);
-    expect(el("start-audio").textContent).toBe("Start audio");
+    expect(el("start-audio").textContent).toBe("Start");
   });
 });

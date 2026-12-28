@@ -3,8 +3,8 @@ import {
   DEFAULT_PRESET_LABELS,
   formatFrequencyLabel,
   renderAppLayout,
-  renderEqSliders,
-  renderPresetButtons
+  renderBandEditors,
+  renderEqSliders
 } from "../src/renderer/ui/layout";
 
 describe("ui layout helpers", () => {
@@ -25,11 +25,10 @@ describe("ui layout helpers", () => {
     expect(html).toContain("1kHz");
   });
 
-  it("renders preset buttons", () => {
-    const html = renderPresetButtons(DEFAULT_PRESET_LABELS);
-    DEFAULT_PRESET_LABELS.forEach((preset) => {
-      expect(html).toContain(preset);
-    });
+  it("renders an editor for every parametric band", () => {
+    const html = renderBandEditors();
+    expect(html.match(/<fieldset/g)).toHaveLength(10);
+    expect(html).toContain('aria-label="Band 10 Hz"');
   });
 
   it("renders the full app layout with expected anchors", () => {

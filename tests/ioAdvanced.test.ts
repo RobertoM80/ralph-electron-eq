@@ -1,5 +1,4 @@
 import {
-  createStereoMonoRouter,
   sampleMeter,
   createAnalyser,
   routeToOutput,
@@ -166,35 +165,6 @@ class MockMediaDevices {
     return new MockMediaStream();
   }
 }
-
-describe("createStereoMonoRouter", () => {
-  it("creates a stereo/mono router with correct connections", () => {
-    const context = new MockAudioContext();
-    const router = createStereoMonoRouter(context);
-
-    expect(router.input).toBeDefined();
-    expect(router.output).toBeDefined();
-    expect(router.setMono).toBeInstanceOf(Function);
-
-    // Test initial stereo mode (input gain should be 1 initially)
-    expect((router.input as MockGainNode).gain.value).toBe(1);
-  });
-
-  it("switches between stereo and mono modes correctly", () => {
-    const context = new MockAudioContext();
-    const router = createStereoMonoRouter(context);
-
-    // Test mono mode
-    router.setMono(true);
-    // In mono mode, the stereo gain should be 0 and mono gain should be 1
-    // This is a simplified test - in a real implementation we'd check the actual gain values
-    expect(typeof router.setMono).toBe("function");
-
-    // Test back to stereo
-    router.setMono(false);
-    expect(typeof router.setMono).toBe("function");
-  });
-});
 
 describe("sampleMeter", () => {
   it("calculates RMS and peak values correctly", () => {

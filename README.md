@@ -1,3 +1,16 @@
+# Ralph EQ
+
+A real-time equalizer for Windows: music files, microphones and everything the computer plays.
+
+- `bun install`, then `bun run dev` to run it
+- `bun run package` builds the installer into `release/`
+- **Computer sound** mutes the default Windows output and plays the equalized sound on the device
+  chosen in "Listen on", so it needs two outputs (for example speakers and headphones)
+- Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT licence) and
+  are downloaded only when that window is opened
+
+The rest of this file describes the Ralph method used to build it.
+
 # Simple Web Project with Ralph Methodology & OpenCode
 
 A step-by-step guide to creating a web project using the Ralph Wiggum autonomous AI development methodology with OpenCode CLI.

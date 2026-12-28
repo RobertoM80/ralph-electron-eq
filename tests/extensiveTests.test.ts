@@ -1,6 +1,5 @@
 import {
   createEqualizer,
-  setAllBandQ,
   setBandGain,
   setBandQ,
   setHighCut,
@@ -198,12 +197,6 @@ describe("EQ Controls Integration Tests", () => {
     expect(graph.bands[5].gain.value).toBe(-2);
     expect(graph.bands[9].gain.value).toBe(1);
 
-    // Change Q factor
-    setAllBandQ(graph, 2.5);
-    graph.bands.forEach((band) => {
-      expect(band.Q.value).toBe(2.5);
-    });
-
     // Enable filters
     setLowCut(graph, 100, true);
     setHighCut(graph, 12000, true);
@@ -233,11 +226,9 @@ describe("UI Layout Integration Tests", () => {
     // Check for essential elements
     expect(html).toContain('id="start-audio"');
     expect(html).toContain('id="freq-response"');
-    expect(html).toContain('class="eq-band__slider"');
-    expect(html).toContain('class="preset-button"');
+    expect(html).toContain('class="fader__slider"');
     expect(html).toContain('id="master-volume"');
     expect(html).toContain('id="bypass-toggle"');
-    expect(html).toContain('id="q-factor"');
     expect(html).toContain('id="low-cut-toggle"');
     expect(html).toContain('id="high-cut-toggle"');
     expect(html).toContain('id="mono-toggle"');
@@ -254,16 +245,16 @@ describe("UI Layout Integration Tests", () => {
     expect(html).toContain("10kHz");
   });
 
-  it("includes preset buttons with correct data attributes", () => {
+  it("lists every preset", () => {
     const html = renderAppLayout({
       frequencies: [1000],
       presets: ["Flat", "Rock", "Jazz", "Custom"]
     });
 
-    expect(html).toContain('data-preset="Flat"');
-    expect(html).toContain('data-preset="Rock"');
-    expect(html).toContain('data-preset="Jazz"');
-    expect(html).toContain('data-preset="Custom"');
+    expect(html).toContain('<option value="Flat">');
+    expect(html).toContain('<option value="Rock">');
+    expect(html).toContain('<option value="Jazz">');
+    expect(html).toContain('<option value="Custom">');
   });
 
   it("includes preset management controls", () => {

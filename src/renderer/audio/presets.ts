@@ -19,7 +19,14 @@ const OCTAVE_PRESETS: EqPresetDefinition[] = [
   { name: "Pop", gains: [-1, 1, 3, 4, 3, 1, 0, 1, 2, 3] },
   { name: "Jazz", gains: [2, 2, 1, 0, -1, 1, 2, 2, 3, 4] },
   { name: "Vocal", gains: [-2, -1, 0, 2, 4, 4, 2, 1, 0, -1] },
-  { name: "Bass", gains: [6, 5, 4, 2, 0, -1, -2, -2, -2, -3] }
+  { name: "Bass", gains: [6, 5, 4, 2, 0, -1, -2, -2, -2, -3] },
+  { name: "Treble", gains: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6] },
+  { name: "Acoustic", gains: [3, 3, 2, 1, 1, 1, 2, 3, 3, 2] },
+  { name: "Classical", gains: [2, 2, 1, 0, 0, 0, -1, 0, 2, 3] },
+  { name: "Electronic", gains: [5, 4, 1, 0, -1, 1, 1, 2, 4, 5] },
+  { name: "Hip-hop", gains: [6, 5, 2, 1, -1, -1, 1, 0, 2, 3] },
+  { name: "Podcast", gains: [-8, -6, -2, 1, 2, 3, 4, 3, 0, -3] },
+  { name: "Late night", gains: [-4, -3, 0, 2, 2, 3, 3, 2, 0, -2] }
 ];
 
 export const DEFAULT_PRESETS: EqPresetDefinition[] = OCTAVE_PRESETS.map(({ name, gains }) => ({

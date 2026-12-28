@@ -1,6 +1,6 @@
 export const MAIN_WINDOW_DEFAULTS = {
-  width: 1024,
-  height: 720,
+  width: 1180,
+  height: 780,
   minWidth: 960,
-  minHeight: 600
+  minHeight: 640
 } as const;

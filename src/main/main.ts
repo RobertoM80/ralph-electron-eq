@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, session } from "electron";
 import path from "node:path";
 import Store from "electron-store";
 import { MAIN_WINDOW_DEFAULTS } from "../shared/appConfig";
@@ -20,7 +20,10 @@ const createMainWindow = () => {
     height: MAIN_WINDOW_DEFAULTS.height,
     minWidth: MAIN_WINDOW_DEFAULTS.minWidth,
     minHeight: MAIN_WINDOW_DEFAULTS.minHeight,
-    backgroundColor: "#121212",
+    backgroundColor: "#12252d",
+    // The page draws its own top bar; Windows only adds its three buttons on top of it.
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#12252d", symbolColor: "#eaf3f1", height: 51 },
     webPreferences: {
       preload: path.join(__dirname, "preload.js")
     }
@@ -36,6 +39,15 @@ app.whenReady().then(() => {
 
   ipcMain.handle("eq-settings:set", (_event, settings: EqSettings) => {
     store.set(EQ_SETTINGS_STORE_KEY, settings);
+  });
+
+  // "Computer sound": capture what Windows plays and mute the original, so only our version is heard.
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    if (request.frame) {
+      callback({ video: request.frame, audio: "loopbackWithMute" });
+    } else {
+      callback({});
+    }
   });
 
   createMainWindow();

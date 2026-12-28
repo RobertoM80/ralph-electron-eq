@@ -32,7 +32,14 @@ module.exports = [
     mode,
     target: "electron-renderer",
     devtool: mode === "production" ? false : "source-map", // the default (eval) is blocked by the page CSP
-    entry: "./src/renderer/renderer.ts",
+    entry: [
+      "./src/renderer/renderer.ts",
+      "./src/renderer/styles.css",
+      path.resolve(
+        __dirname,
+        "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2"
+      )
+    ],
     output: {
       path: path.resolve(__dirname, "dist/renderer"),
       filename: "renderer.js"
@@ -46,6 +53,12 @@ module.exports = [
           test: /\.ts$/,
           use: "ts-loader",
           exclude: /node_modules/
+        },
+        {
+          // Copied as they are; index.html links the stylesheet, which loads the font.
+          test: /\.(css|woff2)$/,
+          type: "asset/resource",
+          generator: { filename: "[name][ext]" }
         }
       ]
     },
