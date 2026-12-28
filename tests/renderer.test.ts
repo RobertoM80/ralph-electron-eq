@@ -77,7 +77,7 @@ const loadRenderer = async (stored: Partial<EqSettings> = {}, platform = "linux"
   }));
   getUserMedia = jest.fn(async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }));
   Object.assign(window, {
-    ralph: {
+    bridge: {
       ...bridge,
       platform,
       eqSettings: { get: async () => ({ ...DEFAULT_EQ_SETTINGS, ...stored }), set }

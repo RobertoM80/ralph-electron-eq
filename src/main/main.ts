@@ -52,7 +52,7 @@ const installUpdate = () => autoUpdater.quitAndInstall(true, true);
 const renderTray = () => {
   tray?.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Open Ralph", click: showWindow },
+      { label: "Open TintEQ", click: showWindow },
       { type: "separator" },
       {
         label: audio.running ? "Stop sound" : "Start sound",
@@ -75,7 +75,7 @@ const renderTray = () => {
 
 const createTray = () => {
   tray = new Tray(path.join(__dirname, "tray.png"));
-  tray.setToolTip("Ralph EQ");
+  tray.setToolTip("TintEQ");
   tray.on("click", showWindow);
   renderTray();
 };
@@ -112,8 +112,8 @@ const createMainWindow = () => {
     if (!store.get("trayHintShown")) {
       store.set("trayHintShown", true);
       tray?.displayBalloon({
-        title: "Ralph is still running",
-        content: "Your sound stays equalized. Open or quit Ralph from its icon near the clock."
+        title: "TintEQ is still running",
+        content: "Your sound stays equalized. Open or quit TintEQ from its icon near the clock."
       });
     }
   });
@@ -184,6 +184,8 @@ const start = () => {
 
 // Two copies would equalize each other and overwrite each other's settings.
 if (app.requestSingleInstanceLock()) {
+  // This id and the "name" in package.json keep the app's first name on purpose: installed copies
+  // update in place and find their settings only while both stay the same.
   app.setAppUserModelId("com.robertom80.ralph-eq");
   app.on("second-instance", showWindow);
   app.on("before-quit", () => {

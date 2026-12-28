@@ -1,6 +1,6 @@
 {
   "name": "ralph-electron-eq",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "commonjs",
   "main": "dist/main.js",
   "private": true,
@@ -11,7 +11,7 @@
     "toolsets": {
       "winCodeSign": "1.1.0"
     },
-    "productName": "Ralph EQ",
+    "productName": "TintEQ",
     "directories": {
       "output": "release"
     },
@@ -29,7 +29,7 @@
     "publish": {
       "provider": "github",
       "owner": "RobertoM80",
-      "repo": "ralph-electron-eq"
+      "repo": "tinteq"
     },
     "win": {
       "target": "nsis"
@@ -42,7 +42,7 @@
       "target": "dmg",
       "category": "public.app-category.music",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Ralph EQ equalizes the sound from the input you choose."
+        "NSMicrophoneUsageDescription": "TintEQ equalizes the sound from the input you choose."
       }
     }
   },

@@ -104,7 +104,7 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
   return `
     <main class="app" data-mode="graphic">
       <header class="top">
-        <h1>Ralph</h1>
+        <h1>TintEQ</h1>
         <label class="field">Source<select id="audio-input"></select></label>
         <label class="field">Listen on<select id="audio-output"></select></label>
         <button id="start-audio" class="primary" type="button">Start</button>

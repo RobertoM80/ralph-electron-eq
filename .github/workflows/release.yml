@@ -1,4 +1,4 @@
-# Push a tag such as v0.3.0 (matching "version" in package.json) to build a draft release.
+# Push a tag such as v0.4.0 (matching "version" in package.json) to build a draft release.
 # Installed copies update once the draft is published.
 name: Release
 
@@ -35,7 +35,7 @@ jobs:
       # electron-builder uploads files in parallel, and without this each one can start its own draft.
       - name: Create the draft release
         shell: bash
-        run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Ralph EQ ${GITHUB_REF_NAME#v}"
+        run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "TintEQ ${GITHUB_REF_NAME#v}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -16,6 +16,6 @@ const api = {
   installUpdate: () => ipcRenderer.send("install-update")
 };
 
-export type RalphApi = typeof api;
+export type AppApi = typeof api;
 
-contextBridge.exposeInMainWorld("ralph", api);
+contextBridge.exposeInMainWorld("bridge", api);

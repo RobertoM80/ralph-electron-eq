@@ -39,7 +39,7 @@ import {
 } from "./audio/presets";
 import { createGraph, curveFrequencies, pitchColor } from "./ui/graph";
 import { DEFAULT_PRESET_LABELS, formatFrequencyLabel, renderAppLayout } from "./ui/layout";
-import type { RalphApi } from "../main/preload";
+import type { AppApi } from "../main/preload";
 import {
   DEFAULT_EQ_SETTINGS,
   MAX_BANDS,
@@ -98,7 +98,7 @@ if (root) {
   const undoButton = byId<HTMLButtonElement>("undo");
   const redoButton = byId<HTMLButtonElement>("redo");
 
-  const ralph = (window as Window & { ralph?: RalphApi }).ralph;
+  const bridge = (window as Window & { bridge?: AppApi }).bridge;
   const builtinPresets = createPresetMap(DEFAULT_PRESETS, BAND_COUNT);
   const graph = createGraph(canvas);
   // Never rendered: it only computes the response curve, so the graph works before audio starts.
@@ -134,7 +134,7 @@ if (root) {
     const state = { running: Boolean(engine), bypassed: settings.bypassed };
     if (JSON.stringify(state) !== reported) {
       reported = JSON.stringify(state);
-      ralph?.setAudioState(state);
+      bridge?.setAudioState(state);
     }
   };
 
@@ -340,7 +340,7 @@ if (root) {
   };
 
   const save = () => {
-    ralph?.eqSettings
+    bridge?.eqSettings
       .set(settings)
       .catch((error) => console.error("Could not save settings.", error));
   };
@@ -731,7 +731,7 @@ if (root) {
       showSourceHint();
       status.classList.add("status--error");
       outputSelect.focus();
-      ralph?.showWindow();
+      bridge?.showWindow();
       return;
     }
     const kind = inputSelect.value;
@@ -760,7 +760,7 @@ if (root) {
     } catch (error) {
       console.error("Failed to start audio.", error);
       showStatus(describeAudioError(error), true);
-      ralph?.showWindow(); // it may have been started from the tray
+      bridge?.showWindow(); // it may have been started from the tray
     } finally {
       starting = false;
       [startButton, inputSelect, outputSelect].forEach((control) => (control.disabled = false));
@@ -817,7 +817,7 @@ if (root) {
 
     const wantedInput = inputSelect.value || localStorage.getItem("input") || "";
     inputSelect.replaceChildren(
-      ...(ralph?.platform === "win32" ? [new Option("Computer sound", SYSTEM_SOURCE)] : []),
+      ...(bridge?.platform === "win32" ? [new Option("Computer sound", SYSTEM_SOURCE)] : []),
       ...(file ? [new Option(file.name, FILE_SOURCE)] : []),
       new Option("Open an audio file", OPEN_FILE),
       ...inputs.map(
@@ -991,8 +991,8 @@ if (root) {
   // --- Updates ---
 
   const updateButton = byId<HTMLButtonElement>("install-update");
-  updateButton.addEventListener("click", () => ralph?.installUpdate());
-  ralph?.onUpdateReady((version) => {
+  updateButton.addEventListener("click", () => bridge?.installUpdate());
+  bridge?.onUpdateReady((version) => {
     updateButton.title = `Version ${version} is ready`;
     updateButton.hidden = false;
   });
@@ -1009,7 +1009,7 @@ if (root) {
 
   const loadSettings = async () => {
     try {
-      const stored = await ralph?.eqSettings.get();
+      const stored = await bridge?.eqSettings.get();
       if (stored) {
         const { selectedPreset: name, customPresets = {} } = stored;
         const saved = name ? customPresets[name] : undefined;

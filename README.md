@@ -1,8 +1,8 @@
-# Ralph EQ
+# TintEQ
 
 A real-time equalizer for Windows: music files, microphones and everything the computer plays.
 
-[Download the latest version](https://github.com/RobertoM80/ralph-electron-eq/releases/latest).
+[Download the latest version](https://github.com/RobertoM80/tinteq/releases/latest).
 The installer is not signed yet, so Windows may show a warning before it runs.
 
 ## What it does
@@ -28,5 +28,5 @@ It needs [Bun](https://bun.sh).
 ## Releasing
 
 1. Raise `version` in `package.json` and merge it to `main`.
-2. Push a matching tag, such as `v0.3.0`. GitHub builds the installer and creates a draft release.
+2. Push a matching tag, such as `v0.4.0`. GitHub builds the installer and creates a draft release.
 3. Add the release notes and publish the draft. Installed copies find it within six hours.
