@@ -131,8 +131,8 @@ export function renderAppLayout(options: { frequencies: number[]; presets: strin
             </optgroup>
           </select>
         </label>
-        <button id="save-open" type="button" popovertarget="preset-form">Save preset</button>
-        <button id="delete-preset" type="button" hidden>Delete preset</button>
+        <button id="save-open" type="button" popovertarget="preset-form" aria-label="Save preset">Save</button>
+        <button id="delete-preset" type="button" aria-label="Delete preset" hidden>Delete</button>
         <button id="headphones-open" type="button">Headphones</button>
         <div class="tools__end">
           <button id="install-update" class="primary" type="button" hidden>Restart to update</button>

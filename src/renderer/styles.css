@@ -307,13 +307,14 @@ input[type="range"]:not(.fader__slider)::-webkit-slider-thumb {
 }
 
 .tools .field {
-  flex-shrink: 1;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 130px;
 }
 
 .tools select {
+  flex: 0 1 auto;
   width: 150px;
-  min-width: 60px;
+  min-width: 0;
 }
 
 #headphones-open {
