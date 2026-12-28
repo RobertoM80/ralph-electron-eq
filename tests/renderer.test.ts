@@ -15,6 +15,7 @@ const choosePreset = (name: string) => input(el<HTMLSelectElement>("preset-selec
 const lastSaved = (): EqSettings => set.mock.lastCall![0];
 
 class StubNode extends EventTarget {
+  type = "";
   gain = { value: 1 };
   threshold = { value: 0 };
   knee = { value: 0 };
@@ -37,7 +38,11 @@ class StubContext {
   sampleRate = 48000;
   close = jest.fn(async () => undefined);
   createGain = () => new StubNode();
-  createBiquadFilter = () => new StubNode();
+  filters: StubNode[] = [];
+  createBiquadFilter = () => {
+    this.filters.push(new StubNode());
+    return this.filters[this.filters.length - 1];
+  };
   createAnalyser = () => new StubNode();
   createDynamicsCompressor = () => new StubNode();
   setSinkId = jest.fn(async () => undefined);
@@ -322,6 +327,22 @@ describe("renderer", () => {
     expect(contexts[0].close).toHaveBeenCalled();
     expect(track.stop).toHaveBeenCalled();
     expect(start.textContent).toBe("Start");
+  });
+
+  it("bypasses every band and both cut filters, then puts them back", async () => {
+    await loadRenderer({ lowCutEnabled: true, highCutEnabled: true });
+    choosePreset("Rock");
+    el("start-audio").click();
+    await flush();
+    const filters = () => contexts[0].filters.map(({ type, gain }) => `${type} ${gain.value}`);
+    const before = filters();
+    expect(before.some((filter) => filter.startsWith("highpass"))).toBe(true);
+    expect(before.some((filter) => filter.startsWith("lowpass"))).toBe(true);
+
+    el("bypass-toggle").click();
+    expect(filters().every((filter) => /^(peaking 0|allpass .*)$/.test(filter))).toBe(true);
+    el("bypass-toggle").click();
+    expect(filters()).toEqual(before);
   });
 
   it("explains a blocked microphone and an unplugged input", async () => {
